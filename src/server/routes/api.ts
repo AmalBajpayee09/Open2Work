@@ -1,3 +1,4 @@
+import { installHiring } from './hiring';
 import express, { Router, type Request, type Response, type NextFunction } from 'express';
 import { z } from 'zod';
 import type Database from 'better-sqlite3';
@@ -301,6 +302,8 @@ export function createApiRouter(db: Database.Database): Router {
       supportedAdapters: ['Greenhouse', 'Lever', 'Ashby', 'Workday'],
     });
   });
+
+  installHiring(router, db, requireAuth);
 
   // Authentication Routes
   router.post('/auth/register', authRateLimit, (req, res) => {

@@ -20,6 +20,20 @@ Open2Work.ai solves this end-to-end:
 
 ---
 
+## Hiring Room pilot
+
+Employers can select **Hire with work samples** or open `/?hiring=1`. Create a role with compensation, location, a short brief and up to five skills. Share the generated link directly. Closing stops new applications while existing submissions remain reviewable.
+
+Candidates can preview the brief before signing in. Submit a contribution for at least one skill, optionally include a public HTTPS work sample, and consent to share the display name and samples. **Hiring Room → My applications** shows the latest decision and allows interview replies or withdrawal. Withdrawal removes the submission from the live database for both parties.
+
+Employers can shortlist, invite or decline. Include date, time zone and joining instructions in the invitation. Signed-in users receive live updates in the dashboard. Refresh to catch up after a disconnect. This pilot does not send external messages or book calendars.
+
+Anyone with the link can read the role. Neither employer identity nor work ownership is verified. Only the poster and applicant can retrieve an application through the app. Do not share confidential work. Use trusted participants for the pilot.
+
+### Pilot evaluation
+
+Recruit five engineering hiring managers with a real open role. Ask each to review the same applications in their usual process and in Hiring Room, alternating the order. Record time to shortlist, decisions changed by work samples, candidate completion, and replies to invitations. Before expanding, check whether employers use it for a second role and whether anyone will pay for that next role.
+
 ## Eligibility and job alerts
 
 Signed-in candidates can expand **Eligibility check** on a job card to compare the posting with the country, graduation year, experience and sponsorship fields in Candidate Vault. Explicit conflicts suppress subscription matches, new and updated job alerts, saved-job recovery alerts and automatic application preparation. The posting remains searchable for manual review. Unknown or ambiguous requirements do not block a match.
@@ -177,7 +191,7 @@ flowchart TB
 ## Local Development
 
 ```bash
-npm install
+npm ci
 cp .env.example .env
 npm run dev
 ```

@@ -226,10 +226,10 @@ export function LandingPage({ onNavigateAuth, onEnterDashboard, isAuthenticated 
                     <ArrowRight className="h-4 w-4" />
                   </button>
                   <a
-                    href="#features"
+                    href="?hiring=1"
                     className="inline-flex items-center gap-2 rounded-full border border-slate-400/35 bg-slate-900/30 px-6 py-3.5 text-sm font-semibold text-white hover:bg-slate-800/50 transition-colors whitespace-nowrap shrink-0"
                   >
-                    Explore Features
+                    Hire with work samples
                   </a>
                 </div>
 

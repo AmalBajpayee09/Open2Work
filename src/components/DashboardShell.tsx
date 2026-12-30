@@ -1,3 +1,4 @@
+import { HiringRoom } from './HiringRoom';
 import { useEffect, useState } from 'react';
 import {
   Bell,
@@ -50,6 +51,7 @@ interface LiveToast {
 const NAV_ITEMS = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'jobs', label: 'Discover Jobs', icon: Compass },
+  { id: 'hiring', label: 'Hiring Room', icon: Building2 },
   { id: 'agent', label: 'Auto-Apply Agent', icon: Bot },
   { id: 'vault', label: 'Candidate Vault', icon: FileText },
   { id: 'subscriptions', label: 'My Subscriptions', icon: Radar },
@@ -66,9 +68,10 @@ export function DashboardShell({
   onLogout,
   onBackToLanding,
 }: DashboardShellProps) {
-  const [activeTab, setActiveTab] = useState<string>('overview');
+  const [activeTab, setActiveTab] = useState<string>(new URLSearchParams(location.search).has('hiring') || new URLSearchParams(location.search).has('role') ? 'hiring' : 'overview');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [inspectedJob, setInspectedJob] = useState<JobRecord | null>(null);
+  const [hiringTick, setHiringTick] = useState(0);
   const [refreshTick, setRefreshTick] = useState(0);
   const [awaitingCount, setAwaitingCount] = useState(0);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -107,6 +110,13 @@ export function DashboardShell({
     const unsubscribe = subscribeToRealtimeEvents((event: RealtimeEventPayload) => {
       if (event.type === 'connected') {
         setLiveConnected(true);
+        return;
+      }
+
+      if (event.type === 'hiring_update') {
+        setHiringTick(n => n + 1);
+        pushToast({ title: 'Hiring Room', message: String(event.data?.message ?? 'Updated'),
+          tone: 'info', actionLabel: 'Review', targetTab: 'hiring' });
         return;
       }
 
@@ -359,6 +369,7 @@ export function DashboardShell({
         </header>
 
         <main className="flex-1 mx-auto w-full max-w-6xl px-6 py-8">
+          {activeTab === 'hiring' && <HiringRoom tick={hiringTick} name={user.fullName} />}
           {activeTab === 'overview' && (
             <OverviewView
               onNavigateTab={setActiveTab}

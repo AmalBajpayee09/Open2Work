@@ -1,3 +1,4 @@
+import { RolePreview } from './components/HiringRoom';
 import { useEffect, useState } from 'react';
 import { api, tryRefreshSession } from './lib/api';
 import type { User } from './shared/types';
@@ -9,6 +10,9 @@ import { OnboardingFlow } from './components/OnboardingFlow';
 type AppView = 'landing' | 'auth' | 'onboarding' | 'dashboard';
 
 export default function App() {
+  const query = new URLSearchParams(window.location.search);
+  const role = query.get('role');
+  const hiring = query.has('hiring') || Boolean(role);
   const [user, setUser] = useState<User | null>(null);
   const [booting, setBooting] = useState(true);
   const [view, setView] = useState<AppView>('landing');
@@ -23,8 +27,8 @@ export default function App() {
       .then((session) => {
         if (session) {
           setUser(session.user);
-          setView(session.user.onboardingCompleted ? 'dashboard' : 'onboarding');
-        } else if (autostart) {
+          setView(hiring || session.user.onboardingCompleted ? 'dashboard' : 'onboarding');
+        } else if (autostart || query.has("hiring")) {
           setAuthMode('register');
           setView('auth');
         }
@@ -35,7 +39,7 @@ export default function App() {
   const handleAuthenticated = (authedUser: User, verificationToken?: string) => {
     setUser(authedUser);
     setLocalVerificationToken(verificationToken);
-    setView(authedUser.onboardingCompleted ? 'dashboard' : 'onboarding');
+    setView(hiring || authedUser.onboardingCompleted ? 'dashboard' : 'onboarding');
   };
 
   const handleLogout = async () => {
@@ -57,7 +61,7 @@ export default function App() {
       <AuthViews
         initialMode={authMode}
         onAuthenticated={handleAuthenticated}
-        onBackToLanding={() => setView('landing')}
+        onBackToLanding={() => { if (hiring) window.history.replaceState(null, '', '/'); setView('landing'); }}
       />
     );
   }
@@ -81,9 +85,13 @@ export default function App() {
         user={user}
         onUserUpdated={setUser}
         onLogout={handleLogout}
-        onBackToLanding={() => setView('landing')}
+        onBackToLanding={() => { if (hiring) window.history.replaceState(null, '', '/'); setView('landing'); }}
       />
     );
+  }
+
+  if (role && !user) {
+    return <RolePreview code={role} onStart={() => { setAuthMode('register'); setView('auth'); }} />;
   }
 
   return (

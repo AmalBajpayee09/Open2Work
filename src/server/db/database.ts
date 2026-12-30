@@ -136,6 +136,8 @@ const TABLE_COPY_ORDER = [
   'candidate_custom_answers',
   'job_applications',
   'tailored_resumes',
+  'hiring_roles',
+  'hiring_submissions',
 ] as const;
 
 function isDatabaseHealthy(filePath: string): boolean {
@@ -647,6 +649,25 @@ export function runMigrations(db: Database.Database): void {
       message TEXT NOT NULL,
       created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
     );
+
+    CREATE TABLE IF NOT EXISTS hiring_roles (
+      code TEXT PRIMARY KEY,
+      owner INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      brief TEXT NOT NULL,
+      open INTEGER NOT NULL DEFAULT 1
+    );
+    CREATE TABLE IF NOT EXISTS hiring_submissions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT NOT NULL REFERENCES hiring_roles(code) ON DELETE CASCADE,
+      candidate INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      samples TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'submitted',
+      note TEXT NOT NULL DEFAULT '',
+      updated TEXT NOT NULL,
+      UNIQUE(code,candidate)
+    );
+    CREATE INDEX IF NOT EXISTS hiring_owner ON hiring_roles(owner);
+    CREATE INDEX IF NOT EXISTS hiring_candidate ON hiring_submissions(candidate);
 
     CREATE TABLE IF NOT EXISTS audit_logs (
       id INTEGER PRIMARY KEY AUTOINCREMENT,

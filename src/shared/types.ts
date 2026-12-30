@@ -395,7 +395,7 @@ export interface AgentOverviewStats {
 }
 
 export interface RealtimeEventPayload {
-  type: 'connected' | 'notification' | 'application_updated' | 'crawler_status';
+  type: 'connected' | 'hiring_update' | 'notification' | 'application_updated' | 'crawler_status';
   timestamp: string;
   data?: Record<string, unknown>;
 }

@@ -1,3 +1,4 @@
+import type { Brief, Opening, HiringData, WorkSample } from '../shared/hiring';
 import type {
   AdminStats,
   AgentOverviewStats,
@@ -94,6 +95,15 @@ export async function tryRefreshSession(): Promise<{ user: User; accessToken: st
 }
 
 export const api = {
+  hiring: () => request<HiringData>('/hiring'),
+  opening: (code: string) => request<Opening>('/hiring/roles/' + encodeURIComponent(code)),
+  publishRole: (brief: Brief) => request<Opening>('/hiring/roles', { method: 'POST', body: JSON.stringify(brief) }),
+  toggleRole: (code: string, open: boolean) => request('/hiring/roles/' + code, { method: 'PATCH', body: JSON.stringify({ open }) }),
+  submitWork: (code: string, samples: WorkSample[]) => request('/hiring/roles/' + code + '/apply',
+    { method: 'POST', body: JSON.stringify({ samples, consent: true }) }),
+  reviewWork: (id: number, status: string, note = '') => request('/hiring/submissions/' + id,
+    { method: 'PATCH', body: JSON.stringify({ status, note }) }),
+  withdraw: (id: number) => request('/hiring/submissions/' + id, { method: 'DELETE' }),
   getPublicMetrics: () => request<PublicMetrics>('/public/metrics', {}, false),
   getCategories: () =>
     request<{ categories: Array<{ id: number; slug: string; name: string; description: string; job_count: number }> }>(
