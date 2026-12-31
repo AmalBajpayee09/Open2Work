@@ -16,10 +16,11 @@ import {
   Trash2,
   Upload,
   UserCheck,
+  Users,
   X,
 } from 'lucide-react';
 import { api } from '../lib/api';
-import type { CandidateDossier, CustomAnswerItem, ScoreType, User } from '../shared/types';
+import type { AvailabilityStatus, CandidateDossier, CustomAnswerItem, ScoreType, User } from '../shared/types';
 
 interface CandidateVaultViewProps {
   onUserUpdated: (user: User) => void;
@@ -36,6 +37,7 @@ export function CandidateVaultView({ onUserUpdated, onMutated }: CandidateVaultV
   const [geminiConfigured, setGeminiConfigured] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [savingVisibility, setSavingVisibility] = useState(false);
   const [importingPdf, setImportingPdf] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewLoading, setPreviewLoading] = useState(false);
@@ -129,6 +131,31 @@ export function CandidateVaultView({ onUserUpdated, onMutated }: CandidateVaultV
       setFeedback({ type: 'err', text: err instanceof Error ? err.message : 'Unable to save vault.' });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleSaveVisibility = async () => {
+    if (!dossier) return;
+    setSavingVisibility(true);
+    setFeedback(null);
+    try {
+      await api.updateSeekerVisibility({
+        openToRecruiters: Boolean(dossier.openToRecruiters),
+        candidateHeadline: dossier.candidateHeadline ?? '',
+        availabilityStatus: dossier.availabilityStatus ?? 'actively_looking',
+        shareResumeWithRecruiters: dossier.shareResumeWithRecruiters !== false,
+      });
+      onMutated();
+      setFeedback({
+        type: 'ok',
+        text: dossier.openToRecruiters
+          ? 'Recruiter discovery enabled. Your email, home address, and 10th/12th scores stay hidden until you accept an invite.'
+          : 'Recruiter discovery paused. You are hidden from the Talent Pool.',
+      });
+    } catch (err) {
+      setFeedback({ type: 'err', text: err instanceof Error ? err.message : 'Unable to update visibility settings.' });
+    } finally {
+      setSavingVisibility(false);
     }
   };
 
@@ -349,6 +376,81 @@ export function CandidateVaultView({ onUserUpdated, onMutated }: CandidateVaultV
               ? 'Gemini AI tailoring active'
               : 'Rule-based tailoring active (add GEMINI_API_KEY in Secrets for AI tailoring)'}
           </span>
+        </div>
+      </section>
+
+      {/* Recruiter Visibility (Opt-In) */}
+      <section className="rounded-xl border border-blue-500/30 bg-[#0d1620] p-6 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <div className="rounded-lg bg-blue-500/15 p-2.5 text-blue-400">
+              <Users className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="font-display text-base font-semibold text-white">Recruiter Visibility (Opt-In)</h2>
+              <p className="mt-0.5 text-xs text-slate-400">
+                Let verified recruiters discover your skills, headline, and experience in the Talent Pool. Your home
+                address, 10th/12th scores, and email stay hidden until you accept an invite.
+              </p>
+            </div>
+          </div>
+
+          <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={Boolean(dossier.openToRecruiters)}
+              onChange={(e) => updateField('openToRecruiters', e.target.checked)}
+              className="h-4 w-4 accent-[#1ED760]"
+            />
+            <span className={`text-sm font-semibold ${dossier.openToRecruiters ? 'text-emerald-400' : 'text-slate-400'}`}>
+              {dossier.openToRecruiters ? 'Open to Recruiter Discovery' : 'Hidden from Recruiters'}
+            </span>
+          </label>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 border-t border-slate-800/80">
+          <div className="md:col-span-2">
+            <label className={labelCls}>Candidate Headline</label>
+            <input
+              type="text"
+              value={dossier.candidateHeadline ?? ''}
+              onChange={(e) => updateField('candidateHeadline', e.target.value)}
+              placeholder="e.g. Backend Engineer · TypeScript, Go, PostgreSQL"
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label className={labelCls}>Availability Status</label>
+            <select
+              value={dossier.availabilityStatus ?? 'actively_looking'}
+              onChange={(e) => updateField('availabilityStatus', e.target.value as AvailabilityStatus)}
+              className={inputCls}
+            >
+              <option value="actively_looking">Actively looking</option>
+              <option value="open_to_offers">Open to offers</option>
+              <option value="not_looking">Not looking</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={dossier.shareResumeWithRecruiters !== false}
+              onChange={(e) => updateField('shareResumeWithRecruiters', e.target.checked)}
+              className="h-4 w-4 accent-[#1ED760]"
+            />
+            Include a short resume summary snippet in my Talent Pool card
+          </label>
+          <button
+            type="button"
+            disabled={savingVisibility}
+            onClick={handleSaveVisibility}
+            className="rounded-lg border border-blue-500/50 bg-blue-500/15 px-4 py-1.5 text-xs font-semibold text-blue-200 hover:bg-blue-500/25 disabled:opacity-50 cursor-pointer"
+          >
+            {savingVisibility ? 'Saving...' : 'Save Visibility'}
+          </button>
         </div>
       </section>
 

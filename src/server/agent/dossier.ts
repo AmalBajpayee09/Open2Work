@@ -47,10 +47,16 @@ export function getCandidateDossier(db: Database.Database, userId: number): Cand
               master_resume_text, master_resume_updated_at, master_resume_pdf_name,
               CASE WHEN master_resume_pdf_blob IS NOT NULL AND length(master_resume_pdf_blob) > 0 THEN 1 ELSE 0 END AS has_master_resume_pdf,
               auto_apply_enabled, auto_apply_min_score, auto_tailor_resume, pause_for_missing_info,
-              submit_mode, daily_application_cap, updated_at
+              submit_mode, daily_application_cap,
+              open_to_recruiters, candidate_headline, availability_status, share_resume_with_recruiters,
+              updated_at
        FROM candidate_dossier WHERE user_id = ?`,
     )
     .get(userId) as Record<string, unknown> | undefined;
+
+  const rawAvail = String(row?.availability_status ?? 'actively_looking');
+  const availabilityStatus =
+    rawAvail === 'open_to_offers' || rawAvail === 'not_looking' ? rawAvail : 'actively_looking';
 
   return {
     userId,
@@ -96,6 +102,10 @@ export function getCandidateDossier(db: Database.Database, userId: number): Cand
     pauseForMissingInfo: row ? Boolean(row.pause_for_missing_info) : true,
     submitMode: row ? toSubmitMode(row.submit_mode) : 'review_first',
     dailyApplicationCap: row ? Number(row.daily_application_cap) : 10,
+    openToRecruiters: row ? Boolean(row.open_to_recruiters) : false,
+    candidateHeadline: String(row?.candidate_headline ?? ''),
+    availabilityStatus,
+    shareResumeWithRecruiters: row ? Boolean(row.share_resume_with_recruiters) : true,
     updatedAt: row?.updated_at ? String(row.updated_at) : null,
   };
 }

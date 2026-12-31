@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, tryRefreshSession } from './lib/api';
-import type { User } from './shared/types';
+import type { AccountRole, User } from './shared/types';
 import { AuthViews, type AuthMode } from './components/AuthViews';
 import { DashboardShell } from './components/DashboardShell';
 import { LandingPage } from './components/LandingPage';
@@ -13,6 +13,7 @@ export default function App() {
   const [booting, setBooting] = useState(true);
   const [view, setView] = useState<AppView>('landing');
   const [authMode, setAuthMode] = useState<AuthMode>('register');
+  const [defaultRole, setDefaultRole] = useState<AccountRole>('job_seeker');
   const [localVerificationToken, setLocalVerificationToken] = useState<string | undefined>(undefined);
 
   useEffect(() => {
@@ -56,6 +57,7 @@ export default function App() {
     return (
       <AuthViews
         initialMode={authMode}
+        defaultRole={defaultRole}
         onAuthenticated={handleAuthenticated}
         onBackToLanding={() => setView('landing')}
       />
@@ -89,8 +91,9 @@ export default function App() {
   return (
     <LandingPage
       isAuthenticated={Boolean(user)}
-      onNavigateAuth={(mode) => {
+      onNavigateAuth={(mode, role) => {
         setAuthMode(mode);
+        if (role) setDefaultRole(role);
         setView('auth');
       }}
       onEnterDashboard={() => setView('dashboard')}

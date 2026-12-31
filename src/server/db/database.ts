@@ -136,6 +136,9 @@ const TABLE_COPY_ORDER = [
   'candidate_custom_answers',
   'job_applications',
   'tailored_resumes',
+  'recruiter_profiles',
+  'recruiter_applications',
+  'recruiter_invites',
 ] as const;
 
 function isDatabaseHealthy(filePath: string): boolean {
@@ -776,6 +779,7 @@ export function runMigrations(db: Database.Database): void {
   }
   db.exec('CREATE INDEX IF NOT EXISTS idx_recovery_watch ON user_saved_jobs(job_id) WHERE watch_years IS NOT NULL');
   ensureDossierColumns(db);
+  ensureRecruiterSchema(db);
 }
 
 function ensureDossierColumns(db: Database.Database): void {
@@ -794,6 +798,103 @@ function ensureDossierColumns(db: Database.Database): void {
   if (!cols.has('master_resume_pdf_blob')) {
     db.exec(`ALTER TABLE candidate_dossier ADD COLUMN master_resume_pdf_blob BLOB`);
   }
+  if (!cols.has('open_to_recruiters')) {
+    db.exec(`ALTER TABLE candidate_dossier ADD COLUMN open_to_recruiters INTEGER NOT NULL DEFAULT 0`);
+  }
+  if (!cols.has('candidate_headline')) {
+    db.exec(`ALTER TABLE candidate_dossier ADD COLUMN candidate_headline TEXT NOT NULL DEFAULT ''`);
+  }
+  if (!cols.has('availability_status')) {
+    db.exec(`ALTER TABLE candidate_dossier ADD COLUMN availability_status TEXT NOT NULL DEFAULT 'actively_looking'`);
+  }
+  if (!cols.has('share_resume_with_recruiters')) {
+    db.exec(`ALTER TABLE candidate_dossier ADD COLUMN share_resume_with_recruiters INTEGER NOT NULL DEFAULT 1`);
+  }
+}
+
+function ensureRecruiterSchema(db: Database.Database): void {
+  const userCols = new Set((db.pragma('table_info(users)') as Array<{ name: string }>).map((c) => c.name));
+  if (!userCols.has('account_role')) {
+    db.exec(`ALTER TABLE users ADD COLUMN account_role TEXT NOT NULL DEFAULT 'job_seeker'`);
+  }
+  if (!userCols.has('active_workspace')) {
+    db.exec(`ALTER TABLE users ADD COLUMN active_workspace TEXT NOT NULL DEFAULT 'seeker'`);
+  }
+
+  const companyCols = new Set((db.pragma('table_info(companies)') as Array<{ name: string }>).map((c) => c.name));
+  if (!companyCols.has('owner_user_id')) {
+    db.exec(`ALTER TABLE companies ADD COLUMN owner_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL`);
+  }
+  if (!companyCols.has('is_employer_direct')) {
+    db.exec(`ALTER TABLE companies ADD COLUMN is_employer_direct INTEGER NOT NULL DEFAULT 0`);
+  }
+
+  const jobCols = new Set((db.pragma('table_info(jobs)') as Array<{ name: string }>).map((c) => c.name));
+  if (!jobCols.has('posted_by_user_id')) {
+    db.exec(`ALTER TABLE jobs ADD COLUMN posted_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL`);
+  }
+  if (!jobCols.has('is_direct_post')) {
+    db.exec(`ALTER TABLE jobs ADD COLUMN is_direct_post INTEGER NOT NULL DEFAULT 0`);
+  }
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS recruiter_profiles (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      company_id INTEGER REFERENCES companies(id) ON DELETE SET NULL,
+      company_name TEXT NOT NULL DEFAULT '',
+      company_website TEXT NOT NULL DEFAULT '',
+      company_size TEXT NOT NULL DEFAULT '',
+      industry TEXT NOT NULL DEFAULT '',
+      headquarters TEXT NOT NULL DEFAULT '',
+      company_description TEXT NOT NULL DEFAULT '',
+      hiring_title TEXT NOT NULL DEFAULT '',
+      hiring_focus_json TEXT NOT NULL DEFAULT '[]',
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+      updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS recruiter_applications (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      job_id INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+      recruiter_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      applicant_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      stage TEXT NOT NULL DEFAULT 'applied',
+      cover_note TEXT NOT NULL DEFAULT '',
+      resume_snapshot_text TEXT NOT NULL DEFAULT '',
+      has_pdf_resume INTEGER NOT NULL DEFAULT 0,
+      match_score INTEGER,
+      applicant_email TEXT NOT NULL DEFAULT '',
+      applicant_phone TEXT NOT NULL DEFAULT '',
+      applicant_location TEXT NOT NULL DEFAULT '',
+      applicant_linkedin TEXT NOT NULL DEFAULT '',
+      applicant_github TEXT NOT NULL DEFAULT '',
+      recruiter_notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+      updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+      UNIQUE(job_id, applicant_user_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS recruiter_invites (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      recruiter_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      candidate_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      job_id INTEGER REFERENCES jobs(id) ON DELETE SET NULL,
+      role_title TEXT NOT NULL DEFAULT '',
+      company_name TEXT NOT NULL DEFAULT '',
+      message TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'pending',
+      candidate_reply TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+      updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_jobs_direct_owner ON jobs(posted_by_user_id, is_direct_post, status);
+    CREATE INDEX IF NOT EXISTS idx_rec_apps_recruiter ON recruiter_applications(recruiter_user_id, stage, updated_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_rec_apps_applicant ON recruiter_applications(applicant_user_id, updated_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_rec_invites_candidate ON recruiter_invites(candidate_user_id, status, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_rec_invites_recruiter ON recruiter_invites(recruiter_user_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_dossier_open_recruiters ON candidate_dossier(open_to_recruiters);
+  `);
 }
 
 function seedDefaults(db: Database.Database): void {

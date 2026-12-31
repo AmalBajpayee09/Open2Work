@@ -18,6 +18,7 @@ interface OverviewViewProps {
   onInspectJob: (job: JobRecord) => void;
   onToggleSave: (job: JobRecord) => Promise<void>;
   onAgentApply: (job: JobRecord) => void;
+  onDirectApply?: (job: JobRecord) => void;
   refreshTick: number;
 }
 
@@ -26,6 +27,7 @@ export function OverviewView({
   onInspectJob,
   onToggleSave,
   onAgentApply,
+  onDirectApply,
   refreshTick,
 }: OverviewViewProps) {
   const [stats, setStats] = useState<DashboardStats | null>(null);
@@ -258,6 +260,7 @@ export function OverviewView({
                   onInspect={onInspectJob}
                   onToggleSave={onToggleSave}
                   onAgentApply={onAgentApply}
+                  onDirectApply={onDirectApply}
                 />
               ))}
             </div>

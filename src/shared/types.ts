@@ -1,4 +1,9 @@
-export type AtsProvider = 'greenhouse' | 'lever' | 'ashby' | 'workday' | 'custom';
+export type AtsProvider = 'greenhouse' | 'lever' | 'ashby' | 'workday' | 'custom' | 'direct';
+export type AccountRole = 'job_seeker' | 'recruiter' | 'both';
+export type WorkspaceMode = 'seeker' | 'recruiter';
+export type AvailabilityStatus = 'actively_looking' | 'open_to_offers' | 'not_looking';
+export type ApplicantStage = 'applied' | 'reviewing' | 'shortlisted' | 'interview' | 'offer' | 'rejected';
+export type InviteStatus = 'pending' | 'accepted' | 'declined';
 export type WorkplaceType = 'remote' | 'hybrid' | 'onsite' | 'unspecified';
 export type EmploymentType = 'full_time' | 'part_time' | 'contract' | 'internship' | 'unspecified';
 export type ExperienceLevel = 'intern' | 'entry' | 'mid' | 'senior' | 'staff' | 'lead' | 'unspecified';
@@ -13,6 +18,8 @@ export interface User {
   fullName: string;
   emailVerified: boolean;
   isAdmin: boolean;
+  accountRole: AccountRole;
+  activeWorkspace: WorkspaceMode;
   onboardingCompleted: boolean;
   createdAt: string;
 }
@@ -147,6 +154,9 @@ export interface JobRecord {
   minimumYears?: number | null;
   isNew: boolean;
   isUpdated: boolean;
+  isDirectPost?: boolean;
+  hasDirectApplied?: boolean;
+  directApplicationStage?: ApplicantStage | null;
 }
 
 export interface NotificationItem {
@@ -162,7 +172,11 @@ export interface NotificationItem {
     | 'high_match'
     | 'agent_action_required'
     | 'agent_ready'
-    | 'agent_submitted';
+    | 'agent_submitted'
+    | 'new_applicant'
+    | 'application_stage_changed'
+    | 'recruiter_invite'
+    | 'invite_responded';
   title: string;
   message: string;
   matchScore: number | null;
@@ -304,6 +318,10 @@ export interface CandidateDossier {
   pauseForMissingInfo: boolean;
   submitMode: SubmitMode;
   dailyApplicationCap: number;
+  openToRecruiters?: boolean;
+  candidateHeadline?: string;
+  availabilityStatus?: AvailabilityStatus;
+  shareResumeWithRecruiters?: boolean;
   updatedAt: string | null;
 }
 
@@ -395,8 +413,148 @@ export interface AgentOverviewStats {
 }
 
 export interface RealtimeEventPayload {
-  type: 'connected' | 'notification' | 'application_updated' | 'crawler_status';
+  type: 'connected' | 'notification' | 'application_updated' | 'crawler_status' | 'recruiter_updated';
   timestamp: string;
   data?: Record<string, unknown>;
 }
+
+export interface RecruiterProfile {
+  userId: number;
+  companyId: number | null;
+  companyName: string;
+  companyWebsite: string;
+  companySize: string;
+  industry: string;
+  headquarters: string;
+  companyDescription: string;
+  hiringTitle: string;
+  hiringFocus: string[];
+  updatedAt: string | null;
+}
+
+export interface RecruiterJobRecord {
+  id: number;
+  companyId: number;
+  companyName: string;
+  title: string;
+  location: string;
+  department: string;
+  employmentType: EmploymentType;
+  workplaceType: WorkplaceType;
+  experienceLevel: ExperienceLevel;
+  description: string;
+  requirements: string;
+  salaryMin: number | null;
+  salaryMax: number | null;
+  currency: string | null;
+  applicationUrl: string;
+  skills: string[];
+  categories: string[];
+  status: JobStatus;
+  postedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  applicantCount: number;
+  shortlistedCount: number;
+  interviewCount: number;
+}
+
+export interface RecruiterApplicantRecord {
+  id: number;
+  jobId: number;
+  jobTitle: string;
+  companyName: string;
+  applicantUserId: number;
+  applicantName: string;
+  applicantHeadline: string;
+  applicantEmail: string;
+  applicantPhone: string;
+  applicantLocation: string;
+  applicantLinkedin: string;
+  applicantGithub: string;
+  experienceLevel: string;
+  yearsOfExperience: string;
+  skills: string[];
+  stage: ApplicantStage;
+  matchScore: number | null;
+  coverNote: string;
+  resumeSnapshotText: string;
+  hasPdfResume: boolean;
+  recruiterNotes: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SeekerDirectApplicationRecord {
+  id: number;
+  jobId: number;
+  jobTitle: string;
+  companyName: string;
+  location: string;
+  workplaceType: WorkplaceType;
+  employmentType: EmploymentType;
+  stage: ApplicantStage;
+  coverNote: string;
+  matchScore: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TalentCandidateRecord {
+  userId: number;
+  fullName: string;
+  headline: string;
+  preferredTitles: string[];
+  experienceLevel: ExperienceLevel | '';
+  yearsOfExperience: string;
+  preferredLocations: string[];
+  workplacePreference: WorkplaceType | 'any';
+  skills: string[];
+  availabilityStatus: AvailabilityStatus;
+  hasResumePdf: boolean;
+  resumeSummary: string;
+  linkedinUrl: string;
+  githubUrl: string;
+  portfolioUrl: string;
+  matchScore: number | null;
+  matchedSkills: string[];
+  alreadyInvited: boolean;
+  updatedAt: string | null;
+}
+
+export interface RecruiterInviteRecord {
+  id: number;
+  recruiterUserId: number;
+  recruiterName: string;
+  candidateUserId: number;
+  candidateName: string;
+  candidateHeadline: string;
+  jobId: number | null;
+  roleTitle: string;
+  companyName: string;
+  message: string;
+  status: InviteStatus;
+  candidateReply: string;
+  candidateEmail?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RecruiterDashboardStats {
+  activeJobsCount: number;
+  closedJobsCount: number;
+  totalApplicants: number;
+  appliedCount: number;
+  reviewingCount: number;
+  shortlistedCount: number;
+  interviewCount: number;
+  offerCount: number;
+  rejectedCount: number;
+  invitesSentCount: number;
+  invitesAcceptedCount: number;
+  optedInTalentCount: number;
+  recentApplicants: RecruiterApplicantRecord[];
+  topJobs: Array<{ id: number; title: string; applicantCount: number; status: JobStatus }>;
+}
+
 

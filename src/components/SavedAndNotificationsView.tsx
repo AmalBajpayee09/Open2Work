@@ -1,13 +1,15 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Bell, Check, CheckCheck, ExternalLink, Search, Shield } from 'lucide-react';
+import { Bell, Check, CheckCheck, ExternalLink, Search, Shield, Users } from 'lucide-react';
 import { api, ApiError, formatEnumLabel, formatLocalTime, formatRelativeTime } from '../lib/api';
 import type {
+  AccountRole,
   Company,
   JobRecord,
   NotificationItem,
   NotificationPreferences,
   User,
   UserProfile,
+  WorkspaceMode,
 } from '../shared/types';
 import { JobCard } from './JobCard';
 
@@ -63,11 +65,13 @@ export function SavedJobsView({
   onInspectJob,
   onToggleSave,
   onAgentApply,
+  onDirectApply,
   refreshTick,
 }: {
   onInspectJob: (job: JobRecord) => void;
   onToggleSave: (job: JobRecord) => Promise<void>;
   onAgentApply?: (job: JobRecord) => void;
+  onDirectApply?: (job: JobRecord) => void;
   refreshTick: number;
 }) {
   const [jobs, setJobs] = useState<JobRecord[]>([]);
@@ -109,6 +113,7 @@ export function SavedJobsView({
                 onInspect={onInspectJob}
                 onToggleSave={onToggleSave}
                 onAgentApply={onAgentApply}
+                onDirectApply={onDirectApply}
               />
               <RecoveryWatch job={job} />
             </div>
@@ -539,14 +544,18 @@ export function CompaniesView() {
                   <tr key={c.id} className="hover:bg-slate-800/30 transition-colors">
                     <td className="py-3.5 px-5 font-medium text-white">{c.name}</td>
                     <td className="py-3.5 px-4 font-mono text-xs text-slate-300">
-                      {live
-                        ? `${formatEnumLabel(c.atsProvider)} · ${c.atsIdentifier}`
-                        : c.atsProvider === 'workday'
-                          ? `Workday · ${c.atsIdentifier}`
-                          : 'Official Career Portal'}
+                      {c.atsProvider === 'direct'
+                        ? 'Direct Employer'
+                        : live
+                          ? `${formatEnumLabel(c.atsProvider)} · ${c.atsIdentifier}`
+                          : c.atsProvider === 'workday'
+                            ? `Workday · ${c.atsIdentifier}`
+                            : 'Official Career Portal'}
                     </td>
                     <td className="py-3.5 px-4 text-xs font-medium">
-                      {!live ? (
+                      {c.atsProvider === 'direct' ? (
+                        <span className="text-emerald-400">Direct Employer</span>
+                      ) : !live ? (
                         <span className="text-sky-300">Career Portal</span>
                       ) : (
                         <span
@@ -565,14 +574,16 @@ export function CompaniesView() {
                       )}
                     </td>
                     <td className="py-3.5 px-4 text-right font-mono text-slate-200 tabular-nums">
-                      {live ? c.activeJobCount.toLocaleString() : '—'}
+                      {live || c.atsProvider === 'direct' ? c.activeJobCount.toLocaleString() : '—'}
                     </td>
                     <td className="py-3.5 px-4 text-right font-mono text-xs text-slate-400 tabular-nums">
-                      {!live
-                        ? 'Direct Link'
-                        : c.lastSuccessfulScanAt
-                          ? formatRelativeTime(c.lastSuccessfulScanAt)
-                          : 'Pending'}
+                      {c.atsProvider === 'direct'
+                        ? 'In-App'
+                        : !live
+                          ? 'Direct Link'
+                          : c.lastSuccessfulScanAt
+                            ? formatRelativeTime(c.lastSuccessfulScanAt)
+                            : 'Pending'}
                     </td>
                     <td className="py-3.5 px-5 text-right">
                       <a
@@ -749,6 +760,54 @@ export function SettingsView({
           </button>
         </div>
       </form>
+
+      <div className="rounded-xl border border-slate-800 bg-[#0e1720] p-5 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <p className="text-sm font-semibold text-white flex items-center gap-2">
+              <Users className="h-4 w-4 text-blue-400" />
+              Account Mode & Workspaces
+            </p>
+            <p className="mt-1 text-xs text-slate-400">
+              Current role: <span className="text-slate-200 font-medium">{formatEnumLabel(user.accountRole)}</span> · Active view:{' '}
+              <span className="text-emerald-400 font-medium">{user.activeWorkspace === 'recruiter' ? 'Recruiter' : 'Job Seeker'}</span>
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {(
+              [
+                { role: 'job_seeker' as AccountRole, ws: 'seeker' as WorkspaceMode, label: 'Job Seeker' },
+                { role: 'recruiter' as AccountRole, ws: 'recruiter' as WorkspaceMode, label: 'Recruiter' },
+                { role: 'both' as AccountRole, ws: user.activeWorkspace, label: 'Both Modes' },
+              ]
+            ).map((opt) => {
+              const active = user.accountRole === opt.role;
+              return (
+                <button
+                  key={opt.role}
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      const res = await api.updateRoleWorkspace(opt.role, opt.ws);
+                      onUserUpdated(res.user);
+                      setNotice(`Account mode updated to ${opt.label}.`);
+                    } catch (err) {
+                      setError(err instanceof ApiError ? err.message : 'Unable to switch account mode.');
+                    }
+                  }}
+                  className={`rounded-lg border px-3 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
+                    active
+                      ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
+                      : 'border-slate-700 text-slate-300 hover:bg-slate-800'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
 
       <div className="rounded-xl border border-slate-800 bg-[#0e1720] p-5 flex items-center justify-between gap-4">
         <div>

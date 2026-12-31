@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "node --import tsx --test src/server/pipeline/pipeline.test.ts src/server/crawler/crawler.test.ts src/server/pipeline/recovery.test.ts src/server/pipeline/eligibility.test.ts src/server/pipeline/matchingAlerts.test.ts"
+    "test": "node --import tsx --test src/server/pipeline/pipeline.test.ts src/server/crawler/crawler.test.ts src/server/pipeline/recovery.test.ts src/server/pipeline/eligibility.test.ts src/server/pipeline/matchingAlerts.test.ts src/server/recruiter/recruiter.test.ts"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",

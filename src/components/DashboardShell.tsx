@@ -1,21 +1,24 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   Bell,
   Bookmark,
   Bot,
+  Briefcase,
   Building2,
   Compass,
   FileText,
+  Inbox,
   LayoutDashboard,
   LogOut,
   Menu,
   Radar,
   Settings,
   Shield,
+  Users,
   X,
 } from 'lucide-react';
-import { api, subscribeToRealtimeEvents } from '../lib/api';
-import type { JobRecord, RealtimeEventPayload, User } from '../shared/types';
+import { api, ApiError, subscribeToRealtimeEvents } from '../lib/api';
+import type { JobRecord, RealtimeEventPayload, User, WorkspaceMode } from '../shared/types';
 import { AdminPanelView } from './AdminPanelView';
 import { AgentApplicationsView } from './AgentApplicationsView';
 import { BrandMark } from './BrandMark';
@@ -23,12 +26,18 @@ import { CandidateVaultView } from './CandidateVaultView';
 import { DiscoverJobsView } from './DiscoverJobsView';
 import { JobDetailDrawer } from './JobCard';
 import { OverviewView } from './OverviewView';
+import { RecruiterApplicantsView } from './RecruiterApplicantsView';
+import { RecruiterHubView } from './RecruiterHubView';
+import { RecruiterJobsView } from './RecruiterJobsView';
+import { RecruiterProfileView } from './RecruiterProfileView';
+import { RecruiterTalentView } from './RecruiterTalentView';
 import {
   CompaniesView,
   NotificationsView,
   SavedJobsView,
   SettingsView,
 } from './SavedAndNotificationsView';
+import { SeekerRecruiterInboxView } from './SeekerRecruiterInboxView';
 import { SubscriptionsView } from './SubscriptionsView';
 
 interface DashboardShellProps {
@@ -47,9 +56,10 @@ interface LiveToast {
   tone: 'info' | 'warning' | 'success';
 }
 
-const NAV_ITEMS = [
+const SEEKER_NAV_ITEMS = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'jobs', label: 'Discover Jobs', icon: Compass },
+  { id: 'seeker_inbox', label: 'Invites & Direct', icon: Inbox },
   { id: 'agent', label: 'Auto-Apply Agent', icon: Bot },
   { id: 'vault', label: 'Candidate Vault', icon: FileText },
   { id: 'subscriptions', label: 'My Subscriptions', icon: Radar },
@@ -60,13 +70,24 @@ const NAV_ITEMS = [
   { id: 'admin', label: 'Admin Panel', icon: Shield },
 ] as const;
 
+const RECRUITER_NAV_ITEMS = [
+  { id: 'rec_hub', label: 'Hiring Hub', icon: LayoutDashboard },
+  { id: 'rec_jobs', label: 'Job Postings', icon: Briefcase },
+  { id: 'rec_applicants', label: 'Applicants', icon: Users },
+  { id: 'rec_talent', label: 'Talent Pool', icon: Compass },
+  { id: 'rec_profile', label: 'Company Profile', icon: Building2 },
+  { id: 'notifications', label: 'Notifications', icon: Bell },
+  { id: 'settings', label: 'Settings', icon: Settings },
+] as const;
+
 export function DashboardShell({
   user,
   onUserUpdated,
   onLogout,
   onBackToLanding,
 }: DashboardShellProps) {
-  const [activeTab, setActiveTab] = useState<string>('overview');
+  const workspace: WorkspaceMode = user.activeWorkspace === 'recruiter' ? 'recruiter' : 'seeker';
+  const [activeTab, setActiveTab] = useState<string>(workspace === 'recruiter' ? 'rec_hub' : 'overview');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [inspectedJob, setInspectedJob] = useState<JobRecord | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
@@ -75,6 +96,22 @@ export function DashboardShell({
   const [liveConnected, setLiveConnected] = useState(false);
   const [toasts, setToasts] = useState<LiveToast[]>([]);
   const [agentLaunching, setAgentLaunching] = useState(false);
+  const [switchingWorkspace, setSwitchingWorkspace] = useState(false);
+
+  // Recruiter cross-view state
+  const [applicantJobFilter, setApplicantJobFilter] = useState<number | undefined>(undefined);
+  const [autoOpenNewJob, setAutoOpenNewJob] = useState(false);
+
+  // Direct Apply modal state
+  const [directApplyJob, setDirectApplyJob] = useState<JobRecord | null>(null);
+  const [coverNote, setCoverNote] = useState('');
+  const [applyPhone, setApplyPhone] = useState('');
+  const [applyLocation, setApplyLocation] = useState('');
+  const [applyLinkedin, setApplyLinkedin] = useState('');
+  const [applyGithub, setApplyGithub] = useState('');
+  const [shareResumePdf, setShareResumePdf] = useState(true);
+  const [submittingDirect, setSubmittingDirect] = useState(false);
+  const [directApplyError, setDirectApplyError] = useState<string | null>(null);
 
   const bumpRefresh = () => setRefreshTick((t) => t + 1);
 
@@ -85,6 +122,17 @@ export function DashboardShell({
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 6500);
   };
+
+  // Sync activeTab if workspace changes externally (e.g., from Settings)
+  useEffect(() => {
+    const allowedIds =
+      workspace === 'recruiter'
+        ? RECRUITER_NAV_ITEMS.map((i) => i.id)
+        : SEEKER_NAV_ITEMS.map((i) => i.id);
+    if (!allowedIds.includes(activeTab as never)) {
+      setActiveTab(workspace === 'recruiter' ? 'rec_hub' : 'overview');
+    }
+  }, [workspace, activeTab]);
 
   // Refresh sidebar badge counts
   useEffect(() => {
@@ -117,13 +165,41 @@ export function DashboardShell({
         const eventType = String(d.eventType ?? '');
         const isActionNeeded = eventType === 'agent_action_required';
         const isReady = eventType === 'agent_ready';
+        const isNewApplicant = eventType === 'new_applicant';
+        const isStageChanged = eventType === 'application_stage_changed';
+        const isInvite = eventType === 'recruiter_invite';
+        const isInviteReply = eventType === 'invite_responded';
+
+        const targetTab = isActionNeeded || isReady
+          ? 'agent'
+          : isNewApplicant
+            ? 'rec_applicants'
+            : isInviteReply
+              ? 'rec_talent'
+              : isStageChanged || isInvite
+                ? 'seeker_inbox'
+                : 'notifications';
+
+        const actionLabel = isActionNeeded
+          ? 'Answer Now'
+          : isReady
+            ? 'View Packet'
+            : isNewApplicant
+              ? 'Review Applicant'
+              : isInvite
+                ? 'View Invite'
+                : isStageChanged
+                  ? 'Track Stage'
+                  : isInviteReply
+                    ? 'Open Talent'
+                    : 'View Alerts';
 
         pushToast({
           title,
           message,
-          tone: isActionNeeded ? 'warning' : isReady ? 'success' : 'info',
-          actionLabel: isActionNeeded ? 'Answer Now' : isReady ? 'View Packet' : 'View Alerts',
-          targetTab: isActionNeeded || isReady ? 'agent' : 'notifications',
+          tone: isActionNeeded ? 'warning' : isReady || isNewApplicant || isStageChanged || isInvite ? 'success' : 'info',
+          actionLabel,
+          targetTab,
         });
 
         // Browser Push notification when permitted
@@ -135,7 +211,7 @@ export function DashboardShell({
           }
         }
         bumpRefresh();
-      } else if (event.type === 'application_updated') {
+      } else if (event.type === 'application_updated' || event.type === 'recruiter_updated') {
         bumpRefresh();
       } else if (event.type === 'crawler_status') {
         const jobsNew = Number(event.data?.jobsNew ?? 0);
@@ -167,6 +243,32 @@ export function DashboardShell({
     };
   }, []);
 
+  const handleSwitchWorkspace = async (next: WorkspaceMode) => {
+    if (next === workspace || switchingWorkspace) return;
+    setSwitchingWorkspace(true);
+    try {
+      const nextRole =
+        next === 'recruiter' && user.accountRole === 'job_seeker'
+          ? 'both'
+          : next === 'seeker' && user.accountRole === 'recruiter'
+            ? 'both'
+            : user.accountRole;
+      const res = await api.updateRoleWorkspace(nextRole, next);
+      onUserUpdated(res.user);
+      setActiveTab(next === 'recruiter' ? 'rec_hub' : 'overview');
+      setMobileNavOpen(false);
+      bumpRefresh();
+    } catch (err) {
+      pushToast({
+        title: 'Unable to switch workspace',
+        message: err instanceof Error ? err.message : 'Please try again.',
+        tone: 'warning',
+      });
+    } finally {
+      setSwitchingWorkspace(false);
+    }
+  };
+
   const handleToggleSave = async (job: JobRecord) => {
     if (job.isSaved) {
       await api.unsaveJob(job.id);
@@ -186,6 +288,59 @@ export function DashboardShell({
       setInspectedJob(detail.job);
     } catch {
       // Keep list-level job visible if detail fetch fails
+    }
+  };
+
+  const handleOpenDirectApply = (job: JobRecord) => {
+    setDirectApplyJob(job);
+    setCoverNote('');
+    setDirectApplyError(null);
+    setShareResumePdf(true);
+    api
+      .getDossier()
+      .then((res) => {
+        setApplyPhone(res.dossier.phone || '');
+        setApplyLocation(res.dossier.currentLocation || '');
+        setApplyLinkedin(res.dossier.linkedinUrl || '');
+        setApplyGithub(res.dossier.githubUrl || '');
+      })
+      .catch(() => {});
+  };
+
+  const handleSubmitDirectApply = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!directApplyJob) return;
+    setSubmittingDirect(true);
+    setDirectApplyError(null);
+    try {
+      const res = await api.directApplyToJob(directApplyJob.id, {
+        coverNote: coverNote.trim(),
+        phone: applyPhone.trim() || undefined,
+        location: applyLocation.trim() || undefined,
+        linkedinUrl: applyLinkedin.trim() || undefined,
+        githubUrl: applyGithub.trim() || undefined,
+        shareResumePdf,
+      });
+      setDirectApplyJob(null);
+      if (inspectedJob && inspectedJob.id === directApplyJob.id) {
+        setInspectedJob({
+          ...inspectedJob,
+          hasDirectApplied: true,
+          directApplicationStage: res.application.stage,
+        });
+      }
+      pushToast({
+        title: `Application sent to ${res.application.companyName}`,
+        message: `You applied for ${res.application.jobTitle} (${res.application.matchScore}% fit).`,
+        tone: 'success',
+        actionLabel: 'Track Stage',
+        targetTab: 'seeker_inbox',
+      });
+      bumpRefresh();
+    } catch (err) {
+      setDirectApplyError(err instanceof ApiError ? err.message : 'Unable to submit application.');
+    } finally {
+      setSubmittingDirect(false);
     }
   };
 
@@ -232,7 +387,8 @@ export function DashboardShell({
     }
   };
 
-  const activeNavMeta = NAV_ITEMS.find((n) => n.id === activeTab) ?? NAV_ITEMS[0];
+  const navItems = workspace === 'recruiter' ? RECRUITER_NAV_ITEMS : SEEKER_NAV_ITEMS;
+  const activeNavMeta = navItems.find((n) => n.id === activeTab) ?? navItems[0];
 
   const renderSidebarContent = () => (
     <div className="flex flex-col h-full">
@@ -254,8 +410,38 @@ export function DashboardShell({
         </button>
       </div>
 
-      <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto" aria-label="Dashboard navigation">
-        {NAV_ITEMS.map((item) => {
+      {/* Dual Workspace Switcher */}
+      <div className="px-3 pt-4 pb-2">
+        <div
+          className="grid grid-cols-2 rounded-lg border border-slate-800 bg-[#081016] p-0.5 text-xs"
+          role="group"
+          aria-label="Switch workspace"
+        >
+          <button
+            type="button"
+            disabled={switchingWorkspace}
+            onClick={() => handleSwitchWorkspace('seeker')}
+            className={`rounded-md py-1.5 font-medium transition-colors cursor-pointer whitespace-nowrap ${
+              workspace === 'seeker' ? 'bg-emerald-500/20 text-emerald-300' : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            Job Seeker
+          </button>
+          <button
+            type="button"
+            disabled={switchingWorkspace}
+            onClick={() => handleSwitchWorkspace('recruiter')}
+            className={`rounded-md py-1.5 font-medium transition-colors cursor-pointer whitespace-nowrap ${
+              workspace === 'recruiter' ? 'bg-blue-500/20 text-blue-300' : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            Recruiter
+          </button>
+        </div>
+      </div>
+
+      <nav className="flex-1 px-3 py-3 space-y-1 overflow-y-auto" aria-label="Dashboard navigation">
+        {navItems.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
           const badge =
@@ -269,12 +455,15 @@ export function DashboardShell({
               key={item.id}
               type="button"
               onClick={() => {
+                if (item.id === 'rec_applicants') setApplicantJobFilter(undefined);
                 setActiveTab(item.id);
                 setMobileNavOpen(false);
               }}
               className={`w-full flex items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors cursor-pointer ${
                 isActive
-                  ? 'bg-emerald-500/15 text-emerald-300'
+                  ? workspace === 'recruiter'
+                    ? 'bg-blue-500/15 text-blue-300'
+                    : 'bg-emerald-500/15 text-emerald-300'
                   : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
               }`}
             >
@@ -342,7 +531,7 @@ export function DashboardShell({
               <Menu className="h-4 w-4" />
             </button>
             <p className="text-sm text-slate-400 truncate">
-              Open2Work <span className="text-slate-600 mx-1">/</span>{' '}
+              {workspace === 'recruiter' ? 'Recruiter' : 'Job Seeker'} <span className="text-slate-600 mx-1">/</span>{' '}
               <span className="font-medium text-white">{activeNavMeta.label}</span>
             </p>
           </div>
@@ -359,12 +548,14 @@ export function DashboardShell({
         </header>
 
         <main className="flex-1 mx-auto w-full max-w-6xl px-6 py-8">
+          {/* Job Seeker Views */}
           {activeTab === 'overview' && (
             <OverviewView
               onNavigateTab={setActiveTab}
               onInspectJob={handleInspectJob}
               onToggleSave={handleToggleSave}
               onAgentApply={handleAgentApply}
+              onDirectApply={handleOpenDirectApply}
               refreshTick={refreshTick}
             />
           )}
@@ -373,8 +564,12 @@ export function DashboardShell({
               onInspectJob={handleInspectJob}
               onToggleSave={handleToggleSave}
               onAgentApply={handleAgentApply}
+              onDirectApply={handleOpenDirectApply}
               refreshTick={refreshTick}
             />
+          )}
+          {activeTab === 'seeker_inbox' && (
+            <SeekerRecruiterInboxView refreshTick={refreshTick} onMutated={bumpRefresh} />
           )}
           {activeTab === 'agent' && (
             <AgentApplicationsView
@@ -392,18 +587,11 @@ export function DashboardShell({
               onInspectJob={handleInspectJob}
               onToggleSave={handleToggleSave}
               onAgentApply={handleAgentApply}
+              onDirectApply={handleOpenDirectApply}
               refreshTick={refreshTick}
             />
           )}
-          {activeTab === 'notifications' && <NotificationsView onMutated={bumpRefresh} />}
           {activeTab === 'companies' && <CompaniesView />}
-          {activeTab === 'settings' && (
-            <SettingsView
-              user={user}
-              onUserUpdated={onUserUpdated}
-              onOpenAdmin={() => setActiveTab('admin')}
-            />
-          )}
           {activeTab === 'admin' && (
             <AdminPanelView
               user={user}
@@ -411,8 +599,176 @@ export function DashboardShell({
               onDataChanged={bumpRefresh}
             />
           )}
+
+          {/* Recruiter Views */}
+          {activeTab === 'rec_hub' && (
+            <RecruiterHubView
+              onNavigateTab={setActiveTab}
+              onJumpToApplicants={(jobId) => {
+                setApplicantJobFilter(jobId);
+                setActiveTab('rec_applicants');
+              }}
+              onOpenNewJob={() => {
+                setAutoOpenNewJob(true);
+                setActiveTab('rec_jobs');
+              }}
+              refreshTick={refreshTick}
+            />
+          )}
+          {activeTab === 'rec_jobs' && (
+            <RecruiterJobsView
+              autoOpenNew={autoOpenNewJob}
+              onConsumedAutoOpen={() => setAutoOpenNewJob(false)}
+              onViewApplicants={(jobId) => {
+                setApplicantJobFilter(jobId);
+                setActiveTab('rec_applicants');
+              }}
+              onMutated={bumpRefresh}
+              refreshTick={refreshTick}
+            />
+          )}
+          {activeTab === 'rec_applicants' && (
+            <RecruiterApplicantsView
+              initialJobId={applicantJobFilter}
+              refreshTick={refreshTick}
+              onMutated={bumpRefresh}
+            />
+          )}
+          {activeTab === 'rec_talent' && (
+            <RecruiterTalentView refreshTick={refreshTick} onMutated={bumpRefresh} />
+          )}
+          {activeTab === 'rec_profile' && (
+            <RecruiterProfileView onUserUpdated={onUserUpdated} onMutated={bumpRefresh} />
+          )}
+
+          {/* Shared Views */}
+          {activeTab === 'notifications' && <NotificationsView onMutated={bumpRefresh} />}
+          {activeTab === 'settings' && (
+            <SettingsView
+              user={user}
+              onUserUpdated={onUserUpdated}
+              onOpenAdmin={() => setActiveTab('admin')}
+            />
+          )}
         </main>
       </div>
+
+      {/* Direct Employer Application Modal */}
+      {directApplyJob && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Apply to ${directApplyJob.companyName}`}
+        >
+          <div className="w-full max-w-lg rounded-2xl border border-slate-700 bg-[#0c141c] p-6">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-4 mb-4">
+              <div>
+                <p className="text-xs font-medium text-emerald-400">{directApplyJob.companyName} · Direct Employer</p>
+                <h2 className="mt-0.5 font-display text-lg font-bold text-white">{directApplyJob.title}</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDirectApplyJob(null)}
+                aria-label="Close application modal"
+                className="rounded-lg p-1.5 text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {directApplyError && (
+              <div role="alert" className="mb-4 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+                {directApplyError}
+              </div>
+            )}
+
+            <form onSubmit={handleSubmitDirectApply} className="space-y-3.5">
+              <div>
+                <label htmlFor="da-cover" className="block text-xs font-medium text-slate-300 mb-1">
+                  Short note to the hiring team
+                </label>
+                <textarea
+                  id="da-cover"
+                  rows={4}
+                  value={coverNote}
+                  onChange={(e) => setCoverNote(e.target.value)}
+                  placeholder="Share why you're excited about this role and relevant highlights..."
+                  className="w-full rounded-lg border border-slate-700 bg-[#091117] px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="da-phone" className="block text-xs text-slate-400 mb-1">Phone (optional)</label>
+                  <input
+                    id="da-phone"
+                    value={applyPhone}
+                    onChange={(e) => setApplyPhone(e.target.value)}
+                    className="w-full rounded-lg border border-slate-700 bg-[#091117] px-3 py-1.5 text-xs text-white"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="da-loc" className="block text-xs text-slate-400 mb-1">Location (optional)</label>
+                  <input
+                    id="da-loc"
+                    value={applyLocation}
+                    onChange={(e) => setApplyLocation(e.target.value)}
+                    className="w-full rounded-lg border border-slate-700 bg-[#091117] px-3 py-1.5 text-xs text-white"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="da-li" className="block text-xs text-slate-400 mb-1">LinkedIn (optional)</label>
+                  <input
+                    id="da-li"
+                    type="url"
+                    value={applyLinkedin}
+                    onChange={(e) => setApplyLinkedin(e.target.value)}
+                    className="w-full rounded-lg border border-slate-700 bg-[#091117] px-3 py-1.5 text-xs text-white"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="da-gh" className="block text-xs text-slate-400 mb-1">GitHub (optional)</label>
+                  <input
+                    id="da-gh"
+                    type="url"
+                    value={applyGithub}
+                    onChange={(e) => setApplyGithub(e.target.value)}
+                    className="w-full rounded-lg border border-slate-700 bg-[#091117] px-3 py-1.5 text-xs text-white"
+                  />
+                </div>
+              </div>
+
+              <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer pt-1">
+                <input
+                  type="checkbox"
+                  checked={shareResumePdf}
+                  onChange={(e) => setShareResumePdf(e.target.checked)}
+                  className="accent-[#1ED760]"
+                />
+                Attach my Master Resume PDF from Candidate Vault (if uploaded)
+              </label>
+
+              <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setDirectApplyJob(null)}
+                  className="rounded-lg border border-slate-700 px-4 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingDirect}
+                  className="rounded-lg bg-[#1ED760] px-5 py-2 text-xs font-bold text-[#06130d] hover:bg-[#22e568] disabled:opacity-50 cursor-pointer"
+                >
+                  {submittingDirect ? 'Submitting...' : 'Submit Application'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Real-time Toast Notifications */}
       {toasts.length > 0 && (
@@ -464,6 +820,7 @@ export function DashboardShell({
         onClose={() => setInspectedJob(null)}
         onToggleSave={handleToggleSave}
         onAgentApply={handleAgentApply}
+        onDirectApply={handleOpenDirectApply}
         onUpdatedJob={async (jobId) => {
           const detail = await api.getJobDetail(jobId);
           setInspectedJob(detail.job);

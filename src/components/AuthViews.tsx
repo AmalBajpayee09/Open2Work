@@ -1,22 +1,24 @@
 import { useState, type FormEvent } from 'react';
 import { ArrowLeft, CheckCircle2, Mail, ShieldCheck } from 'lucide-react';
 import { api, ApiError } from '../lib/api';
-import type { User } from '../shared/types';
+import type { AccountRole, User } from '../shared/types';
 import { BrandMark } from './BrandMark';
 
 export type AuthMode = 'login' | 'register' | 'forgot' | 'reset' | 'verify';
 
 interface AuthViewsProps {
   initialMode: AuthMode;
+  defaultRole?: AccountRole;
   onAuthenticated: (user: User, localVerificationToken?: string) => void;
   onBackToLanding: () => void;
 }
 
-export function AuthViews({ initialMode, onAuthenticated, onBackToLanding }: AuthViewsProps) {
+export function AuthViews({ initialMode, defaultRole = 'job_seeker', onAuthenticated, onBackToLanding }: AuthViewsProps) {
   const [mode, setMode] = useState<AuthMode>(initialMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
+  const [accountRole, setAccountRole] = useState<AccountRole>(defaultRole);
   const [tokenInput, setTokenInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -30,7 +32,7 @@ export function AuthViews({ initialMode, onAuthenticated, onBackToLanding }: Aut
     setLoading(true);
     try {
       if (mode === 'register') {
-        const res = await api.register({ email, password, fullName });
+        const res = await api.register({ email, password, fullName, accountRole });
         onAuthenticated(res.user, res.localVerificationToken);
       } else if (mode === 'login') {
         const res = await api.login({ email, password });
@@ -104,20 +106,51 @@ export function AuthViews({ initialMode, onAuthenticated, onBackToLanding }: Aut
 
           <form onSubmit={handleSubmit} className="mt-6 space-y-4">
             {mode === 'register' && (
-              <div>
-                <label htmlFor="auth-fullname" className="block text-xs font-medium text-slate-300 mb-1.5">
-                  Full name
-                </label>
-                <input
-                  id="auth-fullname"
-                  type="text"
-                  required
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Alex Rivera"
-                  className="w-full rounded-lg border border-slate-700 bg-[#091117] px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none"
-                />
-              </div>
+              <>
+                <fieldset>
+                  <legend className="block text-xs font-medium text-slate-300 mb-1.5">I am using Open2Work as a</legend>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(
+                      [
+                        { id: 'job_seeker', label: 'Job Seeker' },
+                        { id: 'recruiter', label: 'Recruiter' },
+                        { id: 'both', label: 'Both' },
+                      ] as const
+                    ).map((opt) => {
+                      const active = accountRole === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setAccountRole(opt.id)}
+                          aria-pressed={active}
+                          className={`rounded-lg border py-2 px-2 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                            active
+                              ? 'border-emerald-400/70 bg-emerald-500/15 text-emerald-200'
+                              : 'border-slate-700 bg-[#091117] text-slate-300 hover:border-slate-600'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+                <div>
+                  <label htmlFor="auth-fullname" className="block text-xs font-medium text-slate-300 mb-1.5">
+                    Full name
+                  </label>
+                  <input
+                    id="auth-fullname"
+                    type="text"
+                    required
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="Alex Rivera"
+                    className="w-full rounded-lg border border-slate-700 bg-[#091117] px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none"
+                  />
+                </div>
+              </>
             )}
 
             {(mode === 'register' || mode === 'login' || mode === 'forgot') && (

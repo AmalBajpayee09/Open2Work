@@ -1,6 +1,9 @@
 import type {
+  AccountRole,
   AdminStats,
   AgentOverviewStats,
+  ApplicantStage,
+  AvailabilityStatus,
   CandidateDossier,
   Company,
   CustomAnswerItem,
@@ -11,9 +14,17 @@ import type {
   NotificationPreferences,
   PublicMetrics,
   RealtimeEventPayload,
+  RecruiterApplicantRecord,
+  RecruiterDashboardStats,
+  RecruiterInviteRecord,
+  RecruiterJobRecord,
+  RecruiterProfile,
+  SeekerDirectApplicationRecord,
   Subscription,
+  TalentCandidateRecord,
   User,
   UserProfile,
+  WorkspaceMode,
 } from '../shared/types';
 
 // Keep JWT access token strictly in JS memory (never localStorage or sessionStorage)
@@ -103,7 +114,7 @@ export const api = {
     ),
   getCompanies: () => request<{ companies: Company[] }>('/companies', {}, false),
 
-  register: async (payload: { email: string; password: string; fullName: string }) => {
+  register: async (payload: { email: string; password: string; fullName: string; accountRole?: AccountRole }) => {
     const res = await request<{ user: User; accessToken: string; localVerificationToken?: string }>(
       '/auth/register',
       { method: 'POST', body: JSON.stringify(payload) },
@@ -401,6 +412,149 @@ export const api = {
         company_name: string;
       }>;
     }>('/tailored-resumes'),
+
+  // Dual-Role Workspace & Seeker Direct Apply / Recruiter Visibility
+  updateRoleWorkspace: (accountRole: AccountRole, activeWorkspace: WorkspaceMode) =>
+    request<{ user: User }>('/profile/role', {
+      method: 'PUT',
+      body: JSON.stringify({ accountRole, activeWorkspace }),
+    }),
+  updateSeekerVisibility: (payload: {
+    openToRecruiters: boolean;
+    candidateHeadline: string;
+    availabilityStatus: AvailabilityStatus;
+    shareResumeWithRecruiters: boolean;
+  }) =>
+    request<{ ok: boolean }>('/seeker/visibility', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  directApplyToJob: (
+    jobId: number,
+    payload: {
+      coverNote: string;
+      phone?: string;
+      location?: string;
+      linkedinUrl?: string;
+      githubUrl?: string;
+      shareResumePdf?: boolean;
+    },
+  ) =>
+    request<{
+      application: { id: number; jobId: number; jobTitle: string; companyName: string; stage: ApplicantStage; matchScore: number };
+    }>(`/jobs/${jobId}/direct-apply`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getSeekerDirectApplications: () =>
+    request<{ applications: SeekerDirectApplicationRecord[] }>('/seeker/direct-applications'),
+  getSeekerInvites: () => request<{ invites: RecruiterInviteRecord[] }>('/seeker/recruiter-invites'),
+  respondToRecruiterInvite: (id: number, status: 'accepted' | 'declined', reply = '') =>
+    request<{ ok: boolean; status: string }>(`/seeker/recruiter-invites/${id}/respond`, {
+      method: 'POST',
+      body: JSON.stringify({ status, reply }),
+    }),
+
+  // Recruiter Workspace
+  getRecruiterProfile: () => request<{ profile: RecruiterProfile }>('/recruiter/profile'),
+  updateRecruiterProfile: (payload: Omit<RecruiterProfile, 'userId' | 'companyId' | 'updatedAt'> & { completeOnboarding?: boolean }) =>
+    request<{ profile: RecruiterProfile; user: User }>('/recruiter/profile', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  getRecruiterStats: () => request<{ stats: RecruiterDashboardStats }>('/recruiter/stats'),
+  getRecruiterJobs: () => request<{ jobs: RecruiterJobRecord[] }>('/recruiter/jobs'),
+  createRecruiterJob: (payload: {
+    title: string;
+    location: string;
+    department: string;
+    employmentType: RecruiterJobRecord['employmentType'];
+    workplaceType: RecruiterJobRecord['workplaceType'];
+    experienceLevel: RecruiterJobRecord['experienceLevel'];
+    description: string;
+    requirements: string;
+    salaryMin?: number | null;
+    salaryMax?: number | null;
+    currency?: string | null;
+    applicationUrl?: string;
+    skills: string[];
+  }) =>
+    request<{ job: RecruiterJobRecord }>('/recruiter/jobs', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateRecruiterJob: (
+    id: number,
+    payload: {
+      title: string;
+      location: string;
+      department: string;
+      employmentType: RecruiterJobRecord['employmentType'];
+      workplaceType: RecruiterJobRecord['workplaceType'];
+      experienceLevel: RecruiterJobRecord['experienceLevel'];
+      description: string;
+      requirements: string;
+      salaryMin?: number | null;
+      salaryMax?: number | null;
+      currency?: string | null;
+      applicationUrl?: string;
+      skills: string[];
+    },
+  ) =>
+    request<{ job: RecruiterJobRecord }>(`/recruiter/jobs/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  toggleRecruiterJobStatus: (id: number, status: 'active' | 'closed') =>
+    request<{ ok: boolean; status: string }>(`/recruiter/jobs/${id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    }),
+  deleteRecruiterJob: (id: number) =>
+    request<{ ok: boolean }>(`/recruiter/jobs/${id}`, { method: 'DELETE' }),
+  getRecruiterApplicants: (params?: { jobId?: number; stage?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.jobId) qs.set('jobId', String(params.jobId));
+    if (params?.stage && params.stage !== 'all') qs.set('stage', params.stage);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<{ applicants: RecruiterApplicantRecord[] }>(`/recruiter/applicants${suffix}`);
+  },
+  updateApplicantStage: (id: number, stage: ApplicantStage, recruiterNotes?: string) =>
+    request<{ applicant: RecruiterApplicantRecord }>(`/recruiter/applicants/${id}/stage`, {
+      method: 'PATCH',
+      body: JSON.stringify({ stage, recruiterNotes }),
+    }),
+  fetchApplicantResumePdfBlob: async (applicationId: number): Promise<Blob> => {
+    const headers = new Headers();
+    headers.set('X-Requested-With', 'XMLHttpRequest');
+    if (inMemoryAccessToken) {
+      headers.set('Authorization', `Bearer ${inMemoryAccessToken}`);
+    }
+    const response = await fetch(`/api/v1/recruiter/applicants/${applicationId}/resume-pdf`, {
+      method: 'GET',
+      headers,
+      credentials: 'include',
+    });
+    if (!response.ok) {
+      const errData = (await response.json().catch(() => ({}))) as { error?: string };
+      throw new ApiError(errData.error || `Unable to load resume PDF (${response.status})`, response.status);
+    }
+    return response.blob();
+  },
+  searchTalentPool: (params: Record<string, string | number | undefined>) => {
+    const qs = new URLSearchParams();
+    for (const [k, v] of Object.entries(params)) {
+      if (v !== undefined && v !== '' && v !== 'any') qs.set(k, String(v));
+    }
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<{ candidates: TalentCandidateRecord[] }>(`/recruiter/talent${suffix}`);
+  },
+  getRecruiterInvites: () => request<{ invites: RecruiterInviteRecord[] }>('/recruiter/invites'),
+  sendRecruiterInvite: (payload: { candidateUserId: number; jobId?: number | null; roleTitle: string; message: string }) =>
+    request<{ id: number; ok: boolean }>('/recruiter/invites', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 };
 
 export function subscribeToRealtimeEvents(onEvent: (event: RealtimeEventPayload) => void): () => void {

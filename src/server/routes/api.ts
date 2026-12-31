@@ -40,14 +40,18 @@ import {
 import { getGeminiAvailability } from '../agent/resumeTailor';
 import { extractTextFromPdfBuffer } from '../agent/pdfResumeParser';
 import { realtimeHub } from '../realtime/events';
+import { createRecruiterRouter } from './recruiter';
 import type {
+  AccountRole,
   AgentOverviewStats,
+  ApplicantStage,
   AtsProvider,
   Company,
   JobRecord,
   NotificationItem,
   Subscription,
   User,
+  WorkspaceMode,
 } from '../../shared/types';
 
 interface AuthedRequest extends Request {
@@ -111,6 +115,7 @@ const registerSchema = z.object({
   email: z.string().trim().email().max(180),
   password: z.string().min(8, 'Password must be at least 8 characters').max(128),
   fullName: z.string().trim().min(1, 'Full name is required').max(120),
+  accountRole: z.enum(['job_seeker', 'recruiter', 'both']).default('job_seeker'),
 });
 
 const loginSchema = z.object({
@@ -160,7 +165,7 @@ const companySchema = z.object({
   name: z.string().trim().min(2).max(120),
   website: z.string().trim().url(),
   careerPageUrl: z.string().trim().url(),
-  atsProvider: z.enum(['greenhouse', 'lever', 'ashby', 'workday', 'custom']),
+  atsProvider: z.enum(['greenhouse', 'lever', 'ashby', 'workday', 'custom', 'direct']),
   atsIdentifier: z.string().trim().min(1).max(120),
   sourceUrl: z.string().trim().optional(),
   monitoringFrequencyMinutes: z.number().int().min(5).max(1440).default(15),
@@ -185,6 +190,8 @@ export function createApiRouter(db: Database.Database): Router {
     const row = db
       .prepare(
         `SELECT u.id, u.email, u.full_name, u.email_verified, u.onboarding_completed, u.created_at,
+                COALESCE(u.account_role, 'job_seeker') AS account_role,
+                COALESCE(u.active_workspace, 'seeker') AS active_workspace,
                 CASE WHEN au.user_id IS NOT NULL THEN 1 ELSE 0 END AS is_admin
          FROM users u
          LEFT JOIN admin_users au ON au.user_id = u.id
@@ -198,16 +205,24 @@ export function createApiRouter(db: Database.Database): Router {
           email_verified: number;
           onboarding_completed: number;
           created_at: string;
+          account_role: AccountRole;
+          active_workspace: WorkspaceMode;
           is_admin: number;
         }
       | undefined;
     if (!row) return null;
+    const role: AccountRole =
+      row.account_role === 'recruiter' || row.account_role === 'both' ? row.account_role : 'job_seeker';
+    const workspace: WorkspaceMode =
+      row.active_workspace === 'recruiter' && (role === 'recruiter' || role === 'both') ? 'recruiter' : 'seeker';
     return {
       id: row.id,
       email: row.email,
       fullName: row.full_name,
       emailVerified: Boolean(row.email_verified),
       isAdmin: Boolean(row.is_admin),
+      accountRole: role,
+      activeWorkspace: workspace,
       onboardingCompleted: Boolean(row.onboarding_completed),
       createdAt: row.created_at,
     };
@@ -320,12 +335,15 @@ export function createApiRouter(db: Database.Database): Router {
     const passwordHash = hashPassword(parsed.data.password);
     const verificationToken = generateSecureToken(24);
 
+    const accountRole = parsed.data.accountRole;
+    const activeWorkspace: WorkspaceMode = accountRole === 'recruiter' ? 'recruiter' : 'seeker';
+
     const insertResult = db
       .prepare(
-        `INSERT INTO users (email, password_hash, full_name, email_verified, email_verification_token_hash, onboarding_completed)
-         VALUES (?, ?, ?, 0, ?, 0)`,
+        `INSERT INTO users (email, password_hash, full_name, email_verified, email_verification_token_hash, onboarding_completed, account_role, active_workspace)
+         VALUES (?, ?, ?, 0, ?, 0, ?, ?)`,
       )
-      .run(email, passwordHash, parsed.data.fullName, hashToken(verificationToken));
+      .run(email, passwordHash, parsed.data.fullName, hashToken(verificationToken), accountRole, activeWorkspace);
 
     const userId = Number(insertResult.lastInsertRowid);
     db.prepare(`INSERT OR IGNORE INTO user_profiles (user_id) VALUES (?)`).run(userId);
@@ -714,6 +732,7 @@ export function createApiRouter(db: Database.Database): Router {
     const profile = userId ? profileReader(db)(userId) : undefined;
     const savedSet = new Set<number>();
     const matchMap = new Map<number, { score: number; reasons: string[] }>();
+    const directAppliedMap = new Map<number, ApplicantStage>();
 
     if (userId) {
       const savedRows = db
@@ -734,6 +753,16 @@ export function createApiRouter(db: Database.Database): Router {
           score: m.best_score,
           reasons: safeParseJsonArray(m.match_reasons_json),
         });
+      }
+
+      const appliedRows = db
+        .prepare(
+          `SELECT job_id, stage FROM recruiter_applications
+           WHERE applicant_user_id = ? AND job_id IN (${placeholders})`,
+        )
+        .all(userId, ...jobIds) as Array<{ job_id: number; stage: ApplicantStage }>;
+      for (const a of appliedRows) {
+        directAppliedMap.set(a.job_id, a.stage);
       }
     }
 
@@ -795,6 +824,9 @@ export function createApiRouter(db: Database.Database): Router {
         }),
         isNew: !Number.isNaN(firstSeenMs) && firstSeenMs >= cutoff24h,
         isUpdated: String(r.status) === 'updated',
+        isDirectPost: Boolean(r.is_direct_post) || String(r.ats_provider) === 'direct',
+        hasDirectApplied: directAppliedMap.has(id),
+        directApplicationStage: directAppliedMap.get(id) ?? null,
       };
     });
   }
@@ -830,6 +862,7 @@ export function createApiRouter(db: Database.Database): Router {
     const employment = String(req.query.employment ?? '').trim();
     const statusFilter = String(req.query.status ?? '').trim();
     const verifiedOnly = String(req.query.verifiedPosting ?? '') === 'true';
+    const directOnly = String(req.query.directOnly ?? '') === 'true';
     const minMatch = Number(req.query.minMatchScore ?? 0);
     const matchedOnly = String(req.query.matchedOnly ?? '') === 'true';
     const discoveredDays = Number(req.query.discoveredDays ?? 0);
@@ -884,6 +917,9 @@ export function createApiRouter(db: Database.Database): Router {
     }
     if (verifiedOnly) {
       conditions.push(`j.posted_at IS NOT NULL`);
+    }
+    if (directOnly) {
+      conditions.push(`j.is_direct_post = 1`);
     }
     if (discoveredDays > 0 && Number.isFinite(discoveredDays)) {
       conditions.push(`j.first_seen_at >= datetime('now', ?)`);
@@ -2299,6 +2335,15 @@ export function createApiRouter(db: Database.Database): Router {
       .all(req.authUser!.id);
     res.json({ resumes });
   });
+
+  // Recruiter & Direct Hiring Routes
+  router.use(
+    createRecruiterRouter(db, {
+      requireAuth,
+      getUserById,
+      writeAudit,
+    }),
+  );
 
   return router;
 }

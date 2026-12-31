@@ -9,9 +9,11 @@ interface JobCardProps {
   onToggleSave: (job: JobRecord) => void;
   onInspect: (job: JobRecord) => void;
   onAgentApply?: (job: JobRecord) => void;
+  onDirectApply?: (job: JobRecord) => void;
 }
 
-export function JobCard({ job, onToggleSave, onInspect, onAgentApply }: JobCardProps) {
+export function JobCard({ job, onToggleSave, onInspect, onAgentApply, onDirectApply }: JobCardProps) {
+  const isDirect = Boolean(job.isDirectPost || job.atsProvider === 'direct');
   const statusText = job.status === 'closed' ? 'Closed' : job.isUpdated ? 'Updated' : job.isNew ? 'New' : null;
 
   return (
@@ -41,7 +43,8 @@ export function JobCard({ job, onToggleSave, onInspect, onAgentApply }: JobCardP
             <span className="font-medium text-slate-100">{job.companyName}</span>
             <span className="text-slate-600" aria-hidden="true"> · </span>
             <span>{job.location}</span>
-            {job.workplaceType !== 'unspecified' && (
+            {job.workplaceType !== 'unspecified' &&
+              !job.location.toLowerCase().includes(job.workplaceType.toLowerCase()) && (
               <>
                 <span className="text-slate-600" aria-hidden="true"> · </span>
                 <span>{formatEnumLabel(job.workplaceType)}</span>
@@ -58,7 +61,9 @@ export function JobCard({ job, onToggleSave, onInspect, onAgentApply }: JobCardP
               </>
             )}
             <span className="text-slate-600" aria-hidden="true"> · </span>
-            <span>Source: {formatEnumLabel(job.atsProvider)} ATS</span>
+            <span className={isDirect ? 'text-emerald-400 font-medium' : ''}>
+              {isDirect ? 'Direct Employer' : `Source: ${formatEnumLabel(job.atsProvider)} ATS`}
+            </span>
             {job.categories.length > 0 && (
               <>
                 <span className="text-slate-600" aria-hidden="true"> · </span>
@@ -113,7 +118,7 @@ export function JobCard({ job, onToggleSave, onInspect, onAgentApply }: JobCardP
             >
               <Bookmark className="h-4 w-4" fill={job.isSaved ? 'currentColor' : 'none'} />
             </button>
-            {job.status !== 'closed' && onAgentApply && (
+            {job.status !== 'closed' && !isDirect && onAgentApply && (
               <button
                 type="button"
                 onClick={() => onAgentApply(job)}
@@ -123,15 +128,33 @@ export function JobCard({ job, onToggleSave, onInspect, onAgentApply }: JobCardP
                 Agent Apply
               </button>
             )}
-            {job.status !== 'closed' && <a
-              href={job.applicationUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#1ED760] px-3.5 py-2 text-xs font-bold text-[#06130d] hover:bg-[#22e568] transition-colors whitespace-nowrap shrink-0"
-            >
-              Apply Direct
-              <ExternalLink className="h-3.5 w-3.5" />
-            </a>}
+            {job.status !== 'closed' && isDirect ? (
+              job.hasDirectApplied ? (
+                <span className="inline-flex items-center rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2 text-xs font-semibold text-emerald-300 whitespace-nowrap shrink-0">
+                  Applied · {formatEnumLabel(job.directApplicationStage || 'applied')}
+                </span>
+              ) : onDirectApply ? (
+                <button
+                  type="button"
+                  onClick={() => onDirectApply(job)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#1ED760] px-3.5 py-2 text-xs font-bold text-[#06130d] hover:bg-[#22e568] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  Apply to Employer
+                </button>
+              ) : null
+            ) : (
+              job.status !== 'closed' && (
+                <a
+                  href={job.applicationUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#1ED760] px-3.5 py-2 text-xs font-bold text-[#06130d] hover:bg-[#22e568] transition-colors whitespace-nowrap shrink-0"
+                >
+                  Apply Direct
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              )
+            )}
           </div>
         </div>
       </div>
@@ -146,9 +169,10 @@ interface JobDetailDrawerProps {
   onToggleSave: (job: JobRecord) => void;
   onUpdatedJob?: (jobId: number) => void;
   onAgentApply?: (job: JobRecord) => void;
+  onDirectApply?: (job: JobRecord) => void;
 }
 
-export function JobDetailDrawer({ job, onClose, onToggleSave, onUpdatedJob, onAgentApply }: JobDetailDrawerProps) {
+export function JobDetailDrawer({ job, onClose, onToggleSave, onUpdatedJob, onAgentApply, onDirectApply }: JobDetailDrawerProps) {
   const [classifying, setClassifying] = useState(false);
   const [aiResult, setAiResult] = useState<{
     categories: Array<{ name: string; confidence: number }>;
@@ -157,6 +181,7 @@ export function JobDetailDrawer({ job, onClose, onToggleSave, onUpdatedJob, onAg
   } | null>(null);
 
   if (!job) return null;
+  const isDirect = Boolean(job.isDirectPost || job.atsProvider === 'direct');
 
   const handleRunHybridClassifier = async () => {
     setClassifying(true);
@@ -180,7 +205,7 @@ export function JobDetailDrawer({ job, onClose, onToggleSave, onUpdatedJob, onAg
         <div className="flex items-start justify-between gap-4 border-b border-slate-800 pb-5">
           <div>
             <p className="text-xs font-medium text-emerald-400">
-              {job.companyName} · {formatEnumLabel(job.atsProvider)} ATS
+              {job.companyName} · {isDirect ? 'Direct Employer' : `${formatEnumLabel(job.atsProvider)} ATS`}
             </p>
             <h2 className="mt-1 font-display text-xl font-bold text-white">{job.title}</h2>
             <p className="mt-1.5 text-sm text-slate-400">
@@ -259,7 +284,7 @@ export function JobDetailDrawer({ job, onClose, onToggleSave, onUpdatedJob, onAg
             {job.isSaved ? 'Saved' : 'Save Job'}
           </button>
           <div className="flex flex-wrap items-center gap-2.5">
-            {job.status !== 'closed' && onAgentApply && (
+            {job.status !== 'closed' && !isDirect && onAgentApply && (
               <button
                 type="button"
                 onClick={() => onAgentApply(job)}
@@ -269,15 +294,33 @@ export function JobDetailDrawer({ job, onClose, onToggleSave, onUpdatedJob, onAg
                 Tailor & Agent Apply
               </button>
             )}
-            {job.status !== 'closed' && <a
-              href={job.applicationUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 rounded-lg bg-[#1ED760] px-5 py-2.5 text-sm font-bold text-[#06130d] hover:bg-[#22e568]"
-            >
-              Apply on Official Career Page
-              <ExternalLink className="h-4 w-4" />
-            </a>}
+            {job.status !== 'closed' && isDirect ? (
+              job.hasDirectApplied ? (
+                <span className="inline-flex items-center rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-5 py-2.5 text-sm font-semibold text-emerald-300">
+                  Applied · {formatEnumLabel(job.directApplicationStage || 'applied')}
+                </span>
+              ) : onDirectApply ? (
+                <button
+                  type="button"
+                  onClick={() => onDirectApply(job)}
+                  className="inline-flex items-center gap-2 rounded-lg bg-[#1ED760] px-5 py-2.5 text-sm font-bold text-[#06130d] hover:bg-[#22e568] cursor-pointer"
+                >
+                  Apply to Employer
+                </button>
+              ) : null
+            ) : (
+              job.status !== 'closed' && (
+                <a
+                  href={job.applicationUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 rounded-lg bg-[#1ED760] px-5 py-2.5 text-sm font-bold text-[#06130d] hover:bg-[#22e568]"
+                >
+                  Apply on Official Career Page
+                  <ExternalLink className="h-4 w-4" />
+                </a>
+              )
+            )}
           </div>
         </div>
       </div>

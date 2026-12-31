@@ -8,10 +8,11 @@ interface DiscoverJobsViewProps {
   onInspectJob: (job: JobRecord) => void;
   onToggleSave: (job: JobRecord) => Promise<void>;
   onAgentApply: (job: JobRecord) => void;
+  onDirectApply?: (job: JobRecord) => void;
   refreshTick: number;
 }
 
-export function DiscoverJobsView({ onInspectJob, onToggleSave, onAgentApply, refreshTick }: DiscoverJobsViewProps) {
+export function DiscoverJobsView({ onInspectJob, onToggleSave, onAgentApply, onDirectApply, refreshTick }: DiscoverJobsViewProps) {
   const [jobs, setJobs] = useState<JobRecord[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
   const [page, setPage] = useState(1);
@@ -33,6 +34,7 @@ export function DiscoverJobsView({ onInspectJob, onToggleSave, onAgentApply, ref
   const [postedTo, setPostedTo] = useState('');
   const [sortBy, setSortBy] = useState<'newest_discovered' | 'newest_posted'>('newest_discovered');
   const [verifiedPosting, setVerifiedPosting] = useState(false);
+  const [directOnly, setDirectOnly] = useState(false);
   const [minMatchScore, setMinMatchScore] = useState(0);
 
   useEffect(() => {
@@ -63,6 +65,7 @@ export function DiscoverJobsView({ onInspectJob, onToggleSave, onAgentApply, ref
         postedTo: postedDays === 'custom' && postedTo ? postedTo : undefined,
         sortBy: sortBy !== 'newest_discovered' ? sortBy : undefined,
         verifiedPosting: verifiedPosting || undefined,
+        directOnly: directOnly || undefined,
         minMatchScore: minMatchScore > 0 ? minMatchScore : undefined,
       })
       .then((res) => {
@@ -93,6 +96,7 @@ export function DiscoverJobsView({ onInspectJob, onToggleSave, onAgentApply, ref
     postedTo,
     sortBy,
     verifiedPosting,
+    directOnly,
     minMatchScore,
     refreshTick,
   ]);
@@ -112,6 +116,7 @@ export function DiscoverJobsView({ onInspectJob, onToggleSave, onAgentApply, ref
     setPostedTo('');
     setSortBy('newest_discovered');
     setVerifiedPosting(false);
+    setDirectOnly(false);
     setMinMatchScore(0);
     setPage(1);
   };
@@ -122,7 +127,7 @@ export function DiscoverJobsView({ onInspectJob, onToggleSave, onAgentApply, ref
         <div>
           <h1 className="font-display text-2xl font-bold tracking-tight text-white">Discover Jobs</h1>
           <p className="mt-1 text-sm text-slate-400">
-            Search verified openings ingested directly from official employer ATS boards.
+            Search verified openings from official employer ATS boards and direct employer postings.
           </p>
         </div>
         <span className="font-mono text-xs text-slate-400 tabular-nums">
@@ -364,6 +369,18 @@ export function DiscoverJobsView({ onInspectJob, onToggleSave, onAgentApply, ref
               />
               Verified original posting date only
             </label>
+            <label className="inline-flex items-center gap-2 text-emerald-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={directOnly}
+                onChange={(e) => {
+                  setDirectOnly(e.target.checked);
+                  setPage(1);
+                }}
+                className="rounded border-slate-600 bg-[#091117] text-emerald-500 focus:ring-emerald-400"
+              />
+              Direct Employer only
+            </label>
             <label className="inline-flex items-center gap-2 text-slate-400">
               <span>Sort:</span>
               <select
@@ -421,6 +438,7 @@ export function DiscoverJobsView({ onInspectJob, onToggleSave, onAgentApply, ref
               onInspect={onInspectJob}
               onToggleSave={onToggleSave}
               onAgentApply={onAgentApply}
+              onDirectApply={onDirectApply}
             />
           ))}
         </div>

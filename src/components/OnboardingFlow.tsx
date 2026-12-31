@@ -32,7 +32,22 @@ const ROLE_PRESETS = [
 const COMPANY_PRESETS = ['Stripe', 'Cloudflare', 'Discord', 'Vercel', 'Linear', 'Ramp', 'Notion', 'Palantir'];
 const SKILL_PRESETS = ['TypeScript', 'Python', 'Go', 'Rust', 'React', 'PostgreSQL', 'Kubernetes', 'AWS', 'Distributed Systems', 'Security'];
 
+const HIRING_FOCUS_PRESETS = [
+  'Backend Engineering',
+  'Frontend Engineering',
+  'Full Stack',
+  'Machine Learning / AI',
+  'Security',
+  'DevOps / SRE',
+  'Data Engineering',
+  'Product Management',
+  'Design',
+];
+
+const COMPANY_SIZES = ['1–10', '11–50', '51–200', '201–1,000', '1,000+'];
+
 export function OnboardingFlow({ user, localVerificationToken, onComplete }: OnboardingFlowProps) {
+  const isRecruiterOnly = user.accountRole === 'recruiter';
   const [step, setStep] = useState(1);
   const [fullName, setFullName] = useState(user.fullName);
   const [preferredTitles, setPreferredTitles] = useState<string[]>(['Software Development Engineer I', 'Backend Engineer']);
@@ -48,6 +63,16 @@ export function OnboardingFlow({ user, localVerificationToken, onComplete }: Onb
   const [verifiedNow, setVerifiedNow] = useState(user.emailVerified);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Recruiter onboarding state
+  const [companyName, setCompanyName] = useState('');
+  const [companyWebsite, setCompanyWebsite] = useState('');
+  const [companySize, setCompanySize] = useState('11–50');
+  const [industry, setIndustry] = useState('Software / Technology');
+  const [headquarters, setHeadquarters] = useState('');
+  const [hiringTitle, setHiringTitle] = useState('Technical Recruiter');
+  const [companyDescription, setCompanyDescription] = useState('');
+  const [hiringFocus, setHiringFocus] = useState<string[]>(['Backend Engineering', 'Full Stack']);
 
   const toggleItem = (list: string[], setList: (next: string[]) => void, value: string) => {
     setList(list.includes(value) ? list.filter((x) => x !== value) : [...list, value]);
@@ -69,6 +94,34 @@ export function OnboardingFlow({ user, localVerificationToken, onComplete }: Onb
       setVerifiedNow(true);
     } finally {
       setVerifying(false);
+    }
+  };
+
+  const submitRecruiterOnboarding = async (skipOptional = false) => {
+    const name = companyName.trim();
+    if (!skipOptional && name.length < 2) {
+      setError('Please enter your company name to continue.');
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await api.updateRecruiterProfile({
+        companyName: name || `${user.fullName || 'Hiring'} Team`,
+        companyWebsite: skipOptional ? '' : companyWebsite.trim(),
+        companySize: skipOptional ? '' : companySize,
+        industry: skipOptional ? '' : industry.trim(),
+        headquarters: skipOptional ? '' : headquarters.trim(),
+        companyDescription: skipOptional ? '' : companyDescription.trim(),
+        hiringTitle: skipOptional ? '' : hiringTitle.trim(),
+        hiringFocus: skipOptional ? [] : hiringFocus,
+        completeOnboarding: true,
+      });
+      onComplete(res.user);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Unable to save company profile.');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -103,6 +156,196 @@ export function OnboardingFlow({ user, localVerificationToken, onComplete }: Onb
       setSaving(false);
     }
   };
+
+  if (isRecruiterOnly) {
+    return (
+      <div className="min-h-screen bg-[#081016] text-slate-100 flex flex-col">
+        <header className="border-b border-slate-800 px-6 py-4 flex items-center justify-between">
+          <BrandMark size="sm" />
+          <button
+            type="button"
+            onClick={() => submitRecruiterOnboarding(true)}
+            disabled={saving}
+            className="text-xs font-medium text-slate-400 hover:text-white transition-colors cursor-pointer"
+          >
+            Skip optional setup
+          </button>
+        </header>
+
+        <main className="flex-1 mx-auto w-full max-w-3xl px-6 py-10">
+          {localVerificationToken && !verifiedNow && (
+            <div className="mb-6 rounded-xl border border-blue-500/30 bg-blue-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-sm">
+              <span className="text-blue-200">
+                Confirm your email address (<span className="font-mono text-xs">{user.email}</span>) for applicant alerts.
+              </span>
+              <button
+                type="button"
+                onClick={handleQuickVerify}
+                disabled={verifying}
+                className="rounded-lg bg-blue-500 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-400 cursor-pointer"
+              >
+                {verifying ? 'Verifying...' : 'Verify Email Now'}
+              </button>
+            </div>
+          )}
+
+          <div className="mb-6">
+            <p className="font-mono text-xs text-blue-400">Recruiter Setup</p>
+            <h1 className="mt-1 font-display text-2xl font-bold text-white">Set up your company hiring workspace</h1>
+            <p className="mt-1 text-sm text-slate-400">
+              Publish roles directly to job seekers, review applicants, and connect with opted-in talent.
+            </p>
+          </div>
+
+          {error && (
+            <div role="alert" className="mb-5 rounded-lg border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
+              {error}
+            </div>
+          )}
+
+          <div className="rounded-2xl border border-slate-800 bg-[#0e1720] p-6 sm:p-8 space-y-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label htmlFor="rec-ob-company" className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Company name *
+                </label>
+                <input
+                  id="rec-ob-company"
+                  type="text"
+                  required
+                  value={companyName}
+                  onChange={(e) => setCompanyName(e.target.value)}
+                  placeholder="Acme Labs"
+                  className="w-full rounded-lg border border-slate-700 bg-[#091117] px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label htmlFor="rec-ob-website" className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Company website
+                </label>
+                <input
+                  id="rec-ob-website"
+                  type="url"
+                  value={companyWebsite}
+                  onChange={(e) => setCompanyWebsite(e.target.value)}
+                  placeholder="https://acmelabs.com"
+                  className="w-full rounded-lg border border-slate-700 bg-[#091117] px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label htmlFor="rec-ob-industry" className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Industry
+                </label>
+                <input
+                  id="rec-ob-industry"
+                  type="text"
+                  value={industry}
+                  onChange={(e) => setIndustry(e.target.value)}
+                  placeholder="Software / FinTech"
+                  className="w-full rounded-lg border border-slate-700 bg-[#091117] px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label htmlFor="rec-ob-size" className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Company size
+                </label>
+                <select
+                  id="rec-ob-size"
+                  value={companySize}
+                  onChange={(e) => setCompanySize(e.target.value)}
+                  className="w-full rounded-lg border border-slate-700 bg-[#091117] px-3.5 py-2.5 text-sm text-white focus:border-emerald-400 focus:outline-none"
+                >
+                  {COMPANY_SIZES.map((sz) => (
+                    <option key={sz} value={sz}>{sz} employees</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="rec-ob-hq" className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Headquarters
+                </label>
+                <input
+                  id="rec-ob-hq"
+                  type="text"
+                  value={headquarters}
+                  onChange={(e) => setHeadquarters(e.target.value)}
+                  placeholder="San Francisco / Remote"
+                  className="w-full rounded-lg border border-slate-700 bg-[#091117] px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="rec-ob-title" className="block text-xs font-medium text-slate-300 mb-1.5">
+                Your hiring title
+              </label>
+              <input
+                id="rec-ob-title"
+                type="text"
+                value={hiringTitle}
+                onChange={(e) => setHiringTitle(e.target.value)}
+                placeholder="Engineering Manager / Talent Lead"
+                className="w-full rounded-lg border border-slate-700 bg-[#091117] px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <p className="text-xs font-medium text-slate-300 mb-2">Primary hiring focus</p>
+              <div className="flex flex-wrap gap-2">
+                {HIRING_FOCUS_PRESETS.map((focus) => {
+                  const active = hiringFocus.includes(focus);
+                  return (
+                    <button
+                      key={focus}
+                      type="button"
+                      onClick={() => toggleItem(hiringFocus, setHiringFocus, focus)}
+                      className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                        active
+                          ? 'border-blue-400/70 bg-blue-500/15 text-blue-200'
+                          : 'border-slate-700 bg-[#091117] text-slate-300 hover:border-slate-600'
+                      }`}
+                    >
+                      {focus}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="rec-ob-desc" className="block text-xs font-medium text-slate-300 mb-1.5">
+                Short company overview (optional)
+              </label>
+              <textarea
+                id="rec-ob-desc"
+                rows={3}
+                value={companyDescription}
+                onChange={(e) => setCompanyDescription(e.target.value)}
+                placeholder="What your team builds and why engineers enjoy working there..."
+                className="w-full rounded-lg border border-slate-700 bg-[#091117] px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none"
+              />
+            </div>
+
+            <div className="flex items-center justify-between border-t border-slate-800 pt-5">
+              <span className="text-xs text-slate-500">You can switch to Job Seeker mode anytime</span>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => submitRecruiterOnboarding(false)}
+                className="inline-flex items-center gap-2 rounded-lg bg-[#1ED760] px-5 py-2.5 text-sm font-bold text-[#06130d] hover:bg-[#22e568] disabled:opacity-50 cursor-pointer"
+              >
+                <Check className="h-4 w-4" />
+                {saving ? 'Saving...' : 'Open Hiring Workspace'}
+              </button>
+            </div>
+          </div>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#081016] text-slate-100 flex flex-col">

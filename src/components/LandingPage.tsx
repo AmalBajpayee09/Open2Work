@@ -7,12 +7,12 @@ import {
   X,
 } from 'lucide-react';
 import { api, formatRelativeTime } from '../lib/api';
-import type { PublicMetrics } from '../shared/types';
+import type { AccountRole, PublicMetrics } from '../shared/types';
 import { BrandMark } from './BrandMark';
 import { RadarHeroVisual } from './RadarHeroVisual';
 
 interface LandingPageProps {
-  onNavigateAuth: (mode: 'login' | 'register') => void;
+  onNavigateAuth: (mode: 'login' | 'register', defaultRole?: AccountRole) => void;
   onEnterDashboard?: () => void;
   isAuthenticated: boolean;
 }
@@ -106,6 +106,7 @@ export function LandingPage({ onNavigateAuth, onEnterDashboard, isAuthenticated 
   const [metrics, setMetrics] = useState<PublicMetrics | null>(null);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [audienceTab, setAudienceTab] = useState<'seeker' | 'recruiter'>('seeker');
 
   useEffect(() => {
     api
@@ -114,11 +115,11 @@ export function LandingPage({ onNavigateAuth, onEnterDashboard, isAuthenticated 
       .catch(() => {});
   }, []);
 
-  const primaryAction = () => {
+  const primaryAction = (role: AccountRole = 'job_seeker') => {
     if (isAuthenticated && onEnterDashboard) {
       onEnterDashboard();
     } else {
-      onNavigateAuth('register');
+      onNavigateAuth('register', role);
     }
   };
 
@@ -138,8 +139,8 @@ export function LandingPage({ onNavigateAuth, onEnterDashboard, isAuthenticated 
             <a href="#how-it-works" className="hover:text-white transition-colors whitespace-nowrap shrink-0">
               How It Works
             </a>
-            <a href="#candidates" className="hover:text-white transition-colors whitespace-nowrap shrink-0">
-              For Candidates
+            <a href="#audiences" className="hover:text-white transition-colors whitespace-nowrap shrink-0">
+              For Teams
             </a>
             <a href="#pricing" className="hover:text-white transition-colors whitespace-nowrap shrink-0">
               Pricing
@@ -158,7 +159,7 @@ export function LandingPage({ onNavigateAuth, onEnterDashboard, isAuthenticated 
           <div className="flex items-center gap-3 shrink-0">
             <button
               type="button"
-              onClick={primaryAction}
+              onClick={() => primaryAction('job_seeker')}
               className="rounded-lg bg-[#1ED760] px-4 py-2 text-sm font-semibold text-[#06130d] hover:bg-[#22e568] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
             >
               {isAuthenticated ? 'Open Dashboard' : 'Get Started'}
@@ -178,7 +179,7 @@ export function LandingPage({ onNavigateAuth, onEnterDashboard, isAuthenticated 
           <div className="md:hidden border-t border-slate-800 bg-[#0b151d] px-6 py-4 flex flex-col gap-3 text-sm text-slate-300">
             <a href="#features" onClick={() => setMobileMenuOpen(false)} className="py-1.5 hover:text-white">Features</a>
             <a href="#how-it-works" onClick={() => setMobileMenuOpen(false)} className="py-1.5 hover:text-white">How It Works</a>
-            <a href="#candidates" onClick={() => setMobileMenuOpen(false)} className="py-1.5 hover:text-white">For Candidates</a>
+            <a href="#audiences" onClick={() => setMobileMenuOpen(false)} className="py-1.5 hover:text-white">For Teams</a>
             <a href="#pricing" onClick={() => setMobileMenuOpen(false)} className="py-1.5 hover:text-white">Pricing</a>
             {!isAuthenticated && (
               <button
@@ -203,38 +204,39 @@ export function LandingPage({ onNavigateAuth, onEnterDashboard, isAuthenticated 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
               <div className="lg:col-span-6">
                 <p className="text-sm font-medium text-emerald-300/90 mb-4">
-                  Discover opportunities before everyone else
+                  Built for job seekers and hiring teams
                 </p>
                 <h1
                   className="font-display font-extrabold tracking-tight text-white leading-[1.08]"
                   style={{ fontSize: 'clamp(2.35rem, 4.1vw, 3.65rem)', textWrap: 'balance' }}
                 >
-                  Find your next <span className="text-[#1ED760]">opportunity</span> before everyone else.
+                  Where top <span className="text-[#1ED760]">candidates</span> and recruiters meet directly.
                 </h1>
                 <p className="mt-6 max-w-xl text-base lg:text-lg leading-relaxed text-slate-200/85">
-                  Open2Work monitors company career pages, discovers fresh job openings, and delivers opportunities
-                  matching your career goals directly to you.
+                  Job seekers discover verified ATS openings and apply faster. Recruiters publish direct roles,
+                  manage applicants through structured stages, and reach opted-in talent with zero noise.
                 </p>
 
                 <div className="mt-8 flex flex-wrap items-center gap-4">
                   <button
                     type="button"
-                    onClick={primaryAction}
+                    onClick={() => primaryAction('job_seeker')}
                     className="inline-flex items-center gap-2 rounded-full bg-[#1ED760] px-7 py-3.5 text-sm font-bold text-[#06130d] hover:bg-[#22e568] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
                   >
-                    Start Tracking Jobs
+                    Find a Job
                     <ArrowRight className="h-4 w-4" />
                   </button>
-                  <a
-                    href="#features"
-                    className="inline-flex items-center gap-2 rounded-full border border-slate-400/35 bg-slate-900/30 px-6 py-3.5 text-sm font-semibold text-white hover:bg-slate-800/50 transition-colors whitespace-nowrap shrink-0"
+                  <button
+                    type="button"
+                    onClick={() => primaryAction('recruiter')}
+                    className="inline-flex items-center gap-2 rounded-full border border-slate-400/35 bg-slate-900/30 px-6 py-3.5 text-sm font-semibold text-white hover:bg-slate-800/50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
-                    Explore Features
-                  </a>
+                    Hire Talent
+                  </button>
                 </div>
 
                 <p className="mt-7 text-xs text-slate-300/75">
-                  Supported structured ATS adapters: Greenhouse · Lever · Ashby · Workday
+                  Direct employer postings · Greenhouse · Lever · Ashby · Workday
                 </p>
               </div>
 
@@ -334,99 +336,211 @@ export function LandingPage({ onNavigateAuth, onEnterDashboard, isAuthenticated 
           </div>
         </section>
 
-        {/* For Candidates / Dashboard Preview */}
-        <section id="candidates" className="mx-auto max-w-7xl px-6 py-20 border-b border-slate-800/70">
+        {/* Dual-Audience Showcase (Job Seekers & Recruiters) */}
+        <section id="audiences" className="mx-auto max-w-7xl px-6 py-20 border-b border-slate-800/70">
+          <div className="flex flex-wrap items-end justify-between gap-6 mb-10">
+            <div className="max-w-2xl">
+              <h2 className="font-display text-3xl font-bold tracking-tight text-white">
+                Two tailored workspaces in one platform
+              </h2>
+              <p className="mt-3 text-base text-slate-400 leading-relaxed">
+                Sign up as a job seeker, a recruiter, or both—and switch workspaces anytime from your sidebar without
+                managing separate accounts.
+              </p>
+            </div>
+            <div className="inline-flex rounded-lg border border-slate-800 bg-[#0b131b] p-1" role="tablist" aria-label="Workspace preview selector">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={audienceTab === 'seeker'}
+                onClick={() => setAudienceTab('seeker')}
+                className={`rounded-md px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  audienceTab === 'seeker' ? 'bg-emerald-500/20 text-emerald-300' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                For Job Seekers
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={audienceTab === 'recruiter'}
+                onClick={() => setAudienceTab('recruiter')}
+                className={`rounded-md px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  audienceTab === 'recruiter' ? 'bg-blue-500/20 text-blue-300' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                For Recruiters
+              </button>
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
             <div className="lg:col-span-5">
-              <h2 className="font-display text-3xl font-bold tracking-tight text-white">
-                One workspace for every role you are tracking
-              </h2>
-              <p className="mt-4 text-base leading-relaxed text-slate-400">
-                Create dedicated subscriptions for SDE I, Backend Engineer, Security Engineer, or Research Engineer.
-                Inspect match reasoning, filter by verified posting date or remote preference, and apply directly on
-                the company’s career portal.
-              </p>
-
-              <dl className="mt-8 space-y-4 border-t border-slate-800 pt-6 text-sm">
-                <div className="flex justify-between gap-4">
-                  <dt className="text-slate-400">Exclusion controls</dt>
-                  <dd className="text-slate-200 font-medium">Title & company blocklists</dd>
-                </div>
-                <div className="flex justify-between gap-4">
-                  <dt className="text-slate-400">Change detection</dt>
-                  <dd className="text-slate-200 font-medium">SHA-256 content hashing</dd>
-                </div>
-                <div className="flex justify-between gap-4">
-                  <dt className="text-slate-400">Closure accuracy</dt>
-                  <dd className="text-slate-200 font-medium">Multi-scan grace threshold</dd>
-                </div>
-              </dl>
-
-              <div className="mt-8">
-                <button
-                  type="button"
-                  onClick={primaryAction}
-                  className="inline-flex items-center gap-2 rounded-lg bg-[#1ED760] px-5 py-2.5 text-sm font-semibold text-[#06130d] hover:bg-[#22e568] transition-colors cursor-pointer"
-                >
-                  Create Your Free Workspace
-                  <ArrowRight className="h-4 w-4" />
-                </button>
-              </div>
+              {audienceTab === 'seeker' ? (
+                <>
+                  <h3 className="font-display text-2xl font-bold tracking-tight text-white">
+                    One workspace for every role you are tracking
+                  </h3>
+                  <p className="mt-4 text-sm leading-relaxed text-slate-400">
+                    Create dedicated subscriptions, inspect eligibility checks, store your master resume PDF, tailor
+                    applications with the agent, apply directly to employers on Open2Work, and optionally let recruiters
+                    reach out with relevant invites.
+                  </p>
+                  <dl className="mt-7 space-y-3.5 border-t border-slate-800 pt-6 text-sm">
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-slate-400">Privacy control</dt>
+                      <dd className="text-slate-200 font-medium">Opt-in recruiter discovery</dd>
+                    </div>
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-slate-400">Change detection</dt>
+                      <dd className="text-slate-200 font-medium">SHA-256 content hashing</dd>
+                    </div>
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-slate-400">Direct employer apply</dt>
+                      <dd className="text-slate-200 font-medium">Live stage updates</dd>
+                    </div>
+                  </dl>
+                  <div className="mt-8">
+                    <button
+                      type="button"
+                      onClick={() => primaryAction('job_seeker')}
+                      className="inline-flex items-center gap-2 rounded-lg bg-[#1ED760] px-5 py-2.5 text-sm font-semibold text-[#06130d] hover:bg-[#22e568] transition-colors cursor-pointer"
+                    >
+                      Start as Job Seeker
+                      <ArrowRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <h3 className="font-display text-2xl font-bold tracking-tight text-white">
+                    Publish roles directly and hire from opted-in talent
+                  </h3>
+                  <p className="mt-4 text-sm leading-relaxed text-slate-400">
+                    Post open positions directly into the live Open2Work feed, score and advance applicants across
+                    Applied, Reviewing, Shortlisted, Interview, and Offer stages, preview shared resume PDFs, and invite
+                    matching candidates who opted in to outreach.
+                  </p>
+                  <dl className="mt-7 space-y-3.5 border-t border-slate-800 pt-6 text-sm">
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-slate-400">Job distribution</dt>
+                      <dd className="text-slate-200 font-medium">Instant feed + seeker alerts</dd>
+                    </div>
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-slate-400">Applicant pipeline</dt>
+                      <dd className="text-slate-200 font-medium">6-stage ATS workflow</dd>
+                    </div>
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-slate-400">Talent outreach</dt>
+                      <dd className="text-slate-200 font-medium">Privacy-safe invites</dd>
+                    </div>
+                  </dl>
+                  <div className="mt-8">
+                    <button
+                      type="button"
+                      onClick={() => primaryAction('recruiter')}
+                      className="inline-flex items-center gap-2 rounded-lg bg-blue-500 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-400 transition-colors cursor-pointer"
+                    >
+                      Start Hiring
+                      <ArrowRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
 
-            {/* Dashboard Preview Card (Inspired by Reference Aesthetic) */}
             <div className="lg:col-span-7">
-              <div className="rounded-2xl border border-slate-800 bg-[#0d1720] p-6">
-                <div className="flex items-center justify-between border-b border-slate-800 pb-4">
-                  <div className="flex items-center gap-2.5">
-                    <span className="h-5 w-5 rounded-full border-2 border-[#1ED760]" aria-hidden="true" />
+              {audienceTab === 'seeker' ? (
+                <div className="rounded-2xl border border-slate-800 bg-[#0d1720] p-6">
+                  <div className="flex items-center justify-between border-b border-slate-800 pb-4">
                     <span className="font-display text-sm font-semibold text-white">Candidate Signal Workspace</span>
+                    <span className="font-mono text-xs text-slate-400">Illustrative layout preview</span>
                   </div>
-                  <span className="font-mono text-xs text-slate-400">Illustrative layout preview</span>
-                </div>
-
-                <div className="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div className="rounded-lg bg-[#13202c] p-3.5">
-                    <p className="font-mono text-lg font-semibold text-emerald-400 tabular-nums">
-                      {metrics ? metrics.trackedCompanies : 8}
-                    </p>
-                    <p className="mt-1 text-[11px] text-slate-400">Monitored ATS</p>
-                  </div>
-                  <div className="rounded-lg bg-[#13202c] p-3.5">
-                    <p className="font-mono text-lg font-semibold text-blue-400 tabular-nums">17</p>
-                    <p className="mt-1 text-[11px] text-slate-400">Role Tracks</p>
-                  </div>
-                  <div className="rounded-lg bg-[#13202c] p-3.5">
-                    <p className="font-mono text-lg font-semibold text-violet-400 tabular-nums">15m</p>
-                    <p className="mt-1 text-[11px] text-slate-400">Poll Cadence</p>
-                  </div>
-                  <div className="rounded-lg bg-[#13202c] p-3.5">
-                    <p className="font-mono text-lg font-semibold text-amber-400 tabular-nums">3</p>
-                    <p className="mt-1 text-[11px] text-slate-400">Alert Channels</p>
-                  </div>
-                </div>
-
-                {/* Pipeline Stages Breakdown */}
-                <div className="mt-6 space-y-3">
-                  <div className="flex items-center justify-between text-xs text-slate-400">
-                    <span>Active Ingestion Pipeline</span>
-                    <span className="font-mono text-blue-400">Deduplicated & Classified</span>
-                  </div>
-                  {[
-                    { label: 'Official ATS Polling', pct: '92%', color: 'bg-blue-500' },
-                    { label: 'Normalized & Hashed', pct: '86%', color: 'bg-violet-500' },
-                    { label: 'Role & Skill Classified', pct: '74%', color: 'bg-emerald-500' },
-                    { label: 'Matched to Subscriptions', pct: '61%', color: 'bg-amber-400' },
-                  ].map((bar) => (
-                    <div key={bar.label} className="grid grid-cols-12 items-center gap-3 text-xs">
-                      <span className="col-span-5 text-slate-300 truncate">{bar.label}</span>
-                      <div className="col-span-7 h-2 rounded-full bg-slate-800 overflow-hidden">
-                        <div className={`h-full rounded-full ${bar.color}`} style={{ width: bar.pct }} />
-                      </div>
+                  <div className="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div className="rounded-lg bg-[#13202c] p-3.5">
+                      <p className="font-mono text-lg font-semibold text-emerald-400 tabular-nums">
+                        {metrics ? metrics.trackedCompanies : 8}
+                      </p>
+                      <p className="mt-1 text-[11px] text-slate-400">Monitored ATS</p>
                     </div>
-                  ))}
+                    <div className="rounded-lg bg-[#13202c] p-3.5">
+                      <p className="font-mono text-lg font-semibold text-blue-400 tabular-nums">17</p>
+                      <p className="mt-1 text-[11px] text-slate-400">Role Tracks</p>
+                    </div>
+                    <div className="rounded-lg bg-[#13202c] p-3.5">
+                      <p className="font-mono text-lg font-semibold text-violet-400 tabular-nums">15m</p>
+                      <p className="mt-1 text-[11px] text-slate-400">Poll Cadence</p>
+                    </div>
+                    <div className="rounded-lg bg-[#13202c] p-3.5">
+                      <p className="font-mono text-lg font-semibold text-amber-400 tabular-nums">3</p>
+                      <p className="mt-1 text-[11px] text-slate-400">Alert Channels</p>
+                    </div>
+                  </div>
+                  <div className="mt-6 space-y-3">
+                    <div className="flex items-center justify-between text-xs text-slate-400">
+                      <span>Active Ingestion Pipeline</span>
+                      <span className="font-mono text-blue-400">Deduplicated & Classified</span>
+                    </div>
+                    {[
+                      { label: 'Official ATS Polling', pct: '92%', color: 'bg-blue-500' },
+                      { label: 'Normalized & Hashed', pct: '86%', color: 'bg-violet-500' },
+                      { label: 'Role & Skill Classified', pct: '74%', color: 'bg-emerald-500' },
+                      { label: 'Matched to Subscriptions', pct: '61%', color: 'bg-amber-400' },
+                    ].map((bar) => (
+                      <div key={bar.label} className="grid grid-cols-12 items-center gap-3 text-xs">
+                        <span className="col-span-5 text-slate-300 truncate">{bar.label}</span>
+                        <div className="col-span-7 h-2 rounded-full bg-slate-800 overflow-hidden">
+                          <div className={`h-full rounded-full ${bar.color}`} style={{ width: bar.pct }} />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div className="rounded-2xl border border-slate-800 bg-[#0d1720] p-6">
+                  <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+                    <span className="font-display text-sm font-semibold text-white">Recruiter Hiring Workspace</span>
+                    <span className="font-mono text-xs text-slate-400">Illustrative layout preview</span>
+                  </div>
+                  <div className="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div className="rounded-lg bg-[#13202c] p-3.5">
+                      <p className="font-mono text-lg font-semibold text-blue-400 tabular-nums">6</p>
+                      <p className="mt-1 text-[11px] text-slate-400">Hiring Stages</p>
+                    </div>
+                    <div className="rounded-lg bg-[#13202c] p-3.5">
+                      <p className="font-mono text-lg font-semibold text-emerald-400 tabular-nums">Live</p>
+                      <p className="mt-1 text-[11px] text-slate-400">Direct Job Posts</p>
+                    </div>
+                    <div className="rounded-lg bg-[#13202c] p-3.5">
+                      <p className="font-mono text-lg font-semibold text-violet-400 tabular-nums">Opt-in</p>
+                      <p className="mt-1 text-[11px] text-slate-400">Talent Discovery</p>
+                    </div>
+                    <div className="rounded-lg bg-[#13202c] p-3.5">
+                      <p className="font-mono text-lg font-semibold text-amber-400 tabular-nums">PDF</p>
+                      <p className="mt-1 text-[11px] text-slate-400">Resume Preview</p>
+                    </div>
+                  </div>
+                  <div className="mt-6 space-y-3">
+                    <div className="flex items-center justify-between text-xs text-slate-400">
+                      <span>Hiring Pipeline Stages</span>
+                      <span className="font-mono text-emerald-400">Real-time seeker updates</span>
+                    </div>
+                    {[
+                      { label: 'Applied (Scored Fit)', pct: '96%', color: 'bg-slate-400' },
+                      { label: 'Reviewing & Notes', pct: '72%', color: 'bg-blue-500' },
+                      { label: 'Shortlisted Candidates', pct: '48%', color: 'bg-violet-500' },
+                      { label: 'Interviews & Offers', pct: '28%', color: 'bg-emerald-500' },
+                    ].map((bar) => (
+                      <div key={bar.label} className="grid grid-cols-12 items-center gap-3 text-xs">
+                        <span className="col-span-5 text-slate-300 truncate">{bar.label}</span>
+                        <div className="col-span-7 h-2 rounded-full bg-slate-800 overflow-hidden">
+                          <div className={`h-full rounded-full ${bar.color}`} style={{ width: bar.pct }} />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </section>
@@ -446,49 +560,49 @@ export function LandingPage({ onNavigateAuth, onEnterDashboard, isAuthenticated 
           <div className="mt-12 grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl">
             <div className="rounded-xl border border-slate-800 bg-[#0e1720] p-7 flex flex-col justify-between">
               <div>
-                <p className="text-xs font-medium text-slate-400">For active job seekers</p>
-                <h3 className="mt-1 font-display text-2xl font-bold text-white">Free</h3>
+                <p className="text-xs font-medium text-emerald-400">For job seekers</p>
+                <h3 className="mt-1 font-display text-2xl font-bold text-white">Candidate</h3>
                 <p className="mt-3 font-mono text-3xl font-bold text-white tabular-nums">
                   $0 <span className="text-sm font-sans font-normal text-slate-400">/ month</span>
                 </p>
                 <ul className="mt-6 space-y-3 text-sm text-slate-300 border-t border-slate-800 pt-6">
-                  <li>Up to 5 active role subscriptions</li>
-                  <li>Full searchable ATS job discovery feed</li>
-                  <li>Include & exclude keyword filters</li>
-                  <li>In-app notifications & saved jobs</li>
-                  <li>Direct links to official company career pages</li>
+                  <li>Unlimited ATS discovery & role subscriptions</li>
+                  <li>Master resume PDF preview & agentic tailoring</li>
+                  <li>Direct in-app applications to hiring teams</li>
+                  <li>Optional opt-in discovery for recruiter invites</li>
+                  <li>Real-time alerts with deduplication</li>
                 </ul>
               </div>
               <button
                 type="button"
-                onClick={primaryAction}
+                onClick={() => primaryAction('job_seeker')}
                 className="mt-8 w-full rounded-lg border border-slate-700 bg-slate-800/70 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 transition-colors cursor-pointer"
               >
-                Start Free
+                Join as Job Seeker
               </button>
             </div>
 
-            <div className="rounded-xl border border-emerald-500/40 bg-[#0e1b22] p-7 flex flex-col justify-between">
+            <div className="rounded-xl border border-blue-500/40 bg-[#0d1722] p-7 flex flex-col justify-between">
               <div>
-                <p className="text-xs font-medium text-emerald-400">For high-velocity candidates</p>
-                <h3 className="mt-1 font-display text-2xl font-bold text-white">Pro</h3>
+                <p className="text-xs font-medium text-blue-400">For recruiters & hiring teams</p>
+                <h3 className="mt-1 font-display text-2xl font-bold text-white">Recruiter</h3>
                 <p className="mt-3 font-mono text-3xl font-bold text-white tabular-nums">
-                  $19 <span className="text-sm font-sans font-normal text-slate-400">/ month · Optional in MVP</span>
+                  $0 <span className="text-sm font-sans font-normal text-slate-400">/ month · Free during MVP</span>
                 </p>
                 <ul className="mt-6 space-y-3 text-sm text-slate-200 border-t border-slate-800 pt-6">
-                  <li>Unlimited role subscriptions & company alerts</li>
-                  <li>Instant email, browser push, & 30-min digests</li>
-                  <li>Hybrid AI classification & skill extraction insights</li>
-                  <li>Custom ATS company additions & priority scan cadence</li>
-                  <li>Version diff tracking for updated descriptions</li>
+                  <li>Publish direct roles straight into the live job feed</li>
+                  <li>6-stage applicant pipeline with private hiring notes</li>
+                  <li>Skill-scored matching & protected resume PDF previews</li>
+                  <li>Search opted-in talent & send direct interview invites</li>
+                  <li>Automatic real-time status notifications to applicants</li>
                 </ul>
               </div>
               <button
                 type="button"
-                onClick={primaryAction}
+                onClick={() => primaryAction('recruiter')}
                 className="mt-8 w-full rounded-lg bg-[#1ED760] py-2.5 text-sm font-bold text-[#06130d] hover:bg-[#22e568] transition-colors cursor-pointer"
               >
-                Get Started (Free during MVP)
+                Join as Recruiter
               </button>
             </div>
           </div>

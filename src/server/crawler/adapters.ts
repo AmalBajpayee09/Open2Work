@@ -32,6 +32,7 @@ const ALLOWED_ATS_HOSTS: Record<AtsProvider, string[]> = {
   ashby: ['api.ashbyhq.com'],
   workday: ['myworkdayjobs.com'],
   custom: [],
+  direct: [],
 };
 
 const USER_AGENT = 'Open2WorkBot/1.0 (+https://open2work.ai; compliant public ATS reader)';
@@ -95,6 +96,7 @@ export function buildSourceUrl(provider: AtsProvider, identifier: string, custom
       return `https://api.ashbyhq.com/posting-api/job-board/${cleanId}`;
     case 'workday':
     case 'custom':
+    case 'direct':
       return (customUrl ?? '').trim();
   }
 }
@@ -307,12 +309,64 @@ class CustomJsonAdapter implements JobSourceAdapter {
   }
 }
 
+class DirectEmployerAdapter implements JobSourceAdapter {
+  provider: AtsProvider = 'direct';
+
+  getCompanyMetadata(config: SourceConfig) {
+    return {
+      provider: this.provider,
+      identifier: config.atsIdentifier,
+      endpoint: config.sourceUrl || '',
+    };
+  }
+
+  async fetchJobs(): Promise<Record<string, unknown>[]> {
+    return [];
+  }
+
+  parseJob(_raw: Record<string, unknown>, ctx: CompanyContext, nowIso: string): NormalizedJob {
+    return {
+      companyId: ctx.companyId,
+      companyName: ctx.companyName,
+      externalJobId: '',
+      title: '',
+      location: '',
+      department: '',
+      employmentType: 'unspecified',
+      workplaceType: 'unspecified',
+      experienceLevel: 'unspecified',
+      description: '',
+      requirements: '',
+      salaryMin: null,
+      salaryMax: null,
+      currency: null,
+      applicationUrl: '',
+      sourceUrl: '',
+      postedAt: null,
+      firstSeenAt: nowIso,
+      lastSeenAt: nowIso,
+      lastModifiedAt: nowIso,
+      contentHash: '',
+      status: 'active',
+    };
+  }
+
+  normalizeJob(job: NormalizedJob): NormalizedJob {
+    return job;
+  }
+
+  async healthCheck() {
+    return { ok: true, latencyMs: 0, status: 200 };
+  }
+}
+
 const ADAPTERS: Record<AtsProvider, JobSourceAdapter> = {
   greenhouse: new GreenhouseAdapter(),
   lever: new LeverAdapter(),
   ashby: new AshbyAdapter(),
   workday: new WorkdayAdapter(),
   custom: new CustomJsonAdapter(),
+  direct: new DirectEmployerAdapter(),
 };
 
 export function getJobSourceAdapter(provider: AtsProvider): JobSourceAdapter {
